@@ -93,6 +93,14 @@ on:
         description: 依赖取哪个分支（空格分隔的 仓=分支），没写到的取各仓的默认分支。给手动发起的运行用：依赖的那个提交还没并进主分支时，先对着它验一遍
         type: string
         default: ""
+      ecc:
+        description: ECOS ecc 发布版本（用于基础综合与时序签核）
+        type: string
+        default: v0.1.0-alpha.12
+      ecos-flow:
+        description: ECOS 基础流片预设，默认 syn_sta
+        type: string
+        default: syn_sta
 
 permissions:
   contents: write        # 面积要写进 area 分支
@@ -454,6 +462,9 @@ jobs:
             say "依赖" python3 -m xirang.cli inspect "$N" --deps
             say "引脚" python3 -m xirang.cli inspect "$N" --pins
           fi
+          if [ "${{ steps.how.outputs.kind }}" = "flat" ] || [ "${{ steps.how.outputs.kind }}" = "assembly" ]; then
+            say "构建计划" python3 -m xirang.cli build "$N" --plan --no-synth
+          fi
           # 价目表失效时，说清是哪一部分变了
           if python3 -m xirang.cli diffsigs "$N" 2>/dev/null | grep -q "来自生成器\|源码动了"; then
             say "价目表摘要" python3 -m xirang.cli diffsigs "$N"
@@ -484,26 +495,97 @@ jobs:
       #
       # 正确性现在由另一条门禁担：`xirang lint` 会在源码变了而价目表没重测时报错，
       # 那条不需要 PDK。面积由本机 `xirang recal --apply` 测。
-      - name: 综合并回填面积
+      - name: Verilator lint
+        if: >-
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes'
+        continue-on-error: true
+        run: |
+          if ! command -v verilator >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq verilator
+          fi
+          export PATH="$HOME/bsc-install/bin:$PATH"
+          N="$(basename "$GITHUB_REPOSITORY")"
+          cd /tmp/ws
+          if [ "${{ steps.how.outputs.kind }}" = "flat" ]; then
+            python3 -m xirang.cli build "$N" --neutral --no-synth -o /tmp/vlint
+          else
+            python3 -m xirang.cli build "$N" --no-synth -o /tmp/vlint
+          fi
+          python3 - <<'PYEOF'
+          import pathlib, re
+          from xirang_back import ecc
+          from xirang_ws import find
+          ws = find.roots(["/tmp/ws"])
+          idx = find.index(ws)
+          out = pathlib.Path("/tmp/vlint")
+          hw = out / "hwsrc"
+          cands = sorted(hw.glob("*Pkg.bsv")) or sorted(hw.glob("*Bare.bsv")) or sorted(hw.glob("*Wrap.bsv")) or sorted(hw.glob("*.bsv"))
+          top = cands[0]
+          m = re.search(r"module\s+(mk\w+)", top.read_text(encoding="utf-8"))
+          mod = m.group(1) if m else ("mk" + top.stem)
+          srcs = [str(d) for p in idx.values() for d in p.dirs("hwsrc")]
+          ecc.rtl(out, mod, srcs, "hwsrc", top_src=top)
+          PYEOF
+          if [ -d /tmp/vlint/rtl ] && ls /tmp/vlint/rtl/*.v >/dev/null 2>&1; then
+            verilator --lint-only -Wno-DECLFILENAME -I/tmp/vlint/rtl /tmp/vlint/rtl/*.v
+          fi
+
+      - name: 取缓存的 ECOS ecc 与 PDK
+        id: ecc-cache
+        if: |
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes' && inputs.synth != 'never'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/ecc
+            ~/.local/bin/ecc
+          key: ecc-${{ inputs.ecc }}-${{ inputs.os }}
+
+      - name: 综合并回填面积（ECOS ecc ${{ inputs.ecos-flow }}）
         id: synth
         if: |
-          steps.how.outputs.kind == 'flat' &&
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
           steps.changed.outputs.src == 'yes' && inputs.synth != 'never'
         continue-on-error: true
         run: |
-          if [ -z "$XR_PDK_ROOT" ] && \
-             [ -z "$(ls -d "$HOME"/.local/share/ecc/pdks/*/v* 2>/dev/null)" ]; then
-            echo "::notice::没有 PDK，跳过面积测量。价目表由本机 recal 测，摘要过期时 lint 会报"
-            echo "have=skip" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ ! -x "$HOME/.local/bin/ecc" ] || [ -z "$(ls -d "$HOME"/.local/share/ecc/pdks/*/v* 2>/dev/null)" ]; then
+            curl -fsSL "https://release.openecos.com/installers/ecc/${{ inputs.ecc }}/ecc-installer.sh" \
+              | sh -s -- --with-toolchain --download-source github
           fi
-          curl -fsSL http://release.openecos.com/installers/ecc/latest/ecc-installer.sh \
-            | sh -s -- --with-toolchain
           export PATH="$HOME/.local/bin:$HOME/bsc-install/bin:$PATH"
           N="$(basename "$GITHUB_REPOSITORY")"
-          cd /tmp/ws && python3 -m xirang.cli build "$N" --neutral -o /tmp/syn
-          mkdir -p /tmp/area && cp /tmp/syn/*.json /tmp/area/
-          echo "have=$(ls /tmp/area/*.json | wc -l)" >> "$GITHUB_OUTPUT"
+          cd /tmp/ws
+          if [ "${{ steps.how.outputs.kind }}" = "flat" ]; then
+            python3 -m xirang.cli build "$N" --neutral -o /tmp/syn
+          else
+            python3 -m xirang.cli build "$N" -o /tmp/syn
+          fi
+          mkdir -p /tmp/area /tmp/ecos-syn
+          cp /tmp/syn/*.json /tmp/area/ 2>/dev/null || true
+          cp -f /tmp/syn/ecc.toml /tmp/ecos-syn/ 2>/dev/null || true
+          cp -f /tmp/syn/default/Synthesis_yosys/log/Synthesis.log /tmp/ecos-syn/ 2>/dev/null || true
+          if [ -s /tmp/ecos-syn/Synthesis.log ]; then
+            echo "### ECOS ecc (${{ inputs.ecos-flow }}) 综合摘要" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "Number of cells:|Chip area for module" /tmp/ecos-syn/Synthesis.log | tail -n 10 >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "have=$(ls /tmp/area/*.json 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: 留下 ECOS 综合构件
+        if: |
+          always() &&
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes' && inputs.synth != 'never'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ecos-syn-${{ github.event.repository.name }}
+          path: /tmp/ecos-syn
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: 面积没测出来就说出来
         if: |
