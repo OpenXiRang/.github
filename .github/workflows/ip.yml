@@ -300,20 +300,28 @@ jobs:
           import os, pathlib, subprocess, yaml
           ws = pathlib.Path("/tmp/ws")
           refs = dict(p.split("=", 1) for p in os.environ.get("DEP_REFS", "").split())
-          seen, todo = set(), [p.name for p in ws.iterdir()]
+          seen, todo = set(), [(p.name, None) for p in ws.iterdir()]
           while todo:
-              n = todo.pop()
+              n, url = todo.pop()
               if n in seen:
                   continue
               seen.add(n)
               if not (ws / n).exists():
+                  repo_url = url or f"https://github.com/Tape-Out/{n}"
                   subprocess.run(["git", "clone", "--depth", "1", *(["--branch", refs[n]] if n in refs else []),
                                   "--recurse-submodules", "--shallow-submodules",
-                                  f"https://github.com/Tape-Out/{n}", str(ws / n)], check=n in refs)
+                                  repo_url, str(ws / n)], check=n in refs)
               y = ws / n / "ip.yaml"
               if y.exists():
                   d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
-                  todo += list(d.get("deps") or {}) + [i["of"] for i in d.get("instances") or []]
+                  for dk, dv in (d.get("deps") or {}).items():
+                      if isinstance(dv, dict):
+                          real = dv.get("package", dk)
+                          todo.append((real, dv.get("git")))
+                      else:
+                          todo.append((dk, None))
+                  for i in d.get("instances") or []:
+                      todo.append((i["of"], None))
           if set(refs) - seen:
               raise SystemExit(f"dep-refs 里这几个没人依赖：{sorted(set(refs) - seen)}")
           EOF
