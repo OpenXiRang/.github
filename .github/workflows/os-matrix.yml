@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-misc qemu-system-arm qemu-system-mips qemu-system-x86 u-boot-qemu opensbi gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf binutils-riscv64-linux-gnu binutils-riscv64-unknown-elf verilator gdb-multiarch python3-yaml cpio unzip
+          sudo apt-get install -y --no-install-recommends qemu-system-riscv qemu-system-arm qemu-system-mips qemu-system-x86 u-boot-qemu opensbi gcc-riscv64-linux-gnu libc6-dev-riscv64-cross gcc-riscv64-unknown-elf binutils-riscv64-linux-gnu binutils-riscv64-unknown-elf verilator gdb-multiarch python3-yaml cpio unzip
       - name: Run OpenXiRang verification matrix
         shell: bash
         run: |
