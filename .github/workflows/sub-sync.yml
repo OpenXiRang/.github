@@ -56,7 +56,7 @@ jobs:
           git submodule sync
           for p in $(git config -f .gitmodules --get-regexp path | awk '{print $2}'); do
             case " $HOLD " in *" $p "*) echo "  跳过 $p"; continue;; esac
-            git -C "$p" fetch origin || true
+            git -C "$p" fetch origin +refs/heads/*:refs/remotes/origin/* || true
             git submodule update --remote -- "$p"
             if [ "$NESTED" = "none" ]; then
               true
