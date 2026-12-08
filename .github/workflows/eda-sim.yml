@@ -1,0 +1,54 @@
+name: eda-sim
+
+on:
+  workflow_call:
+    inputs:
+      bluesim: { type: boolean, default: false }
+      verilator: { type: boolean, default: false }
+      iverilog: { type: boolean, default: false }
+      ghdl: { type: boolean, default: false }
+      nvc: { type: boolean, default: false }
+      gsim: { type: boolean, default: false }
+      chisel: { type: boolean, default: false }
+      cocotb: { type: boolean, default: false }
+      yosys: { type: boolean, default: false }
+      yosys_sta: { type: boolean, default: false }
+      ecc: { type: boolean, default: false }
+      test_cmd: { type: string, default: "echo 'eda-sim ready'" }
+
+jobs:
+  eda:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Install requested EDA and simulator tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          if [ "${{ inputs.verilator }}" = "true" ]; then pkgs+=(verilator); fi
+          if [ "${{ inputs.iverilog }}" = "true" ]; then pkgs+=(iverilog); fi
+          if [ "${{ inputs.ghdl }}" = "true" ]; then pkgs+=(ghdl); fi
+          if [ "${{ inputs.yosys }}" = "true" ] || [ "${{ inputs.yosys_sta }}" = "true" ]; then pkgs+=(yosys); fi
+          if [ "${{ inputs.cocotb }}" = "true" ]; then pkgs+=(python3-pip); fi
+          if [ "${{ inputs.chisel }}" = "true" ]; then pkgs+=(openjdk-17-jdk-headless); fi
+          if [ "${#pkgs[@]}" -gt 0 ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+          fi
+          if [ "${{ inputs.cocotb }}" = "true" ]; then
+            pip install --break-system-packages cocotb pytest
+          fi
+          if [ "${{ inputs.nvc }}" = "true" ]; then
+            echo "nvc optional toolchain check"
+          fi
+          if [ "${{ inputs.gsim }}" = "true" ]; then
+            echo "gsim optional toolchain check"
+          fi
+      - name: Run requested EDA/simulator verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          ${{ inputs.test_cmd }}

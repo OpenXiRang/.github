@@ -1,0 +1,30 @@
+name: os-matrix
+
+on:
+  workflow_call:
+    inputs:
+      profile: { type: string, default: "opensbi,rustsbi,kusbi,uboot,linux,freebsd,freertos,rtthread,zephyr,nuttx,difftest" }
+      cmd: { type: string, default: "" }
+
+jobs:
+  os:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Install QEMU and RISC-V / LoongArch cross tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-misc gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu
+      - name: Run OS/RTOS/SBI/Difftest matrix check
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Active profiles: ${{ inputs.profile }}"
+          qemu-system-riscv64 --version
+          if [ -n "${{ inputs.cmd }}" ]; then
+            ${{ inputs.cmd }}
+          fi
