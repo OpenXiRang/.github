@@ -126,7 +126,7 @@ jobs:
           N="$(basename "$GITHUB_REPOSITORY")"
           ln -s "$GITHUB_WORKSPACE" "/tmp/ws/$N"
           cd /tmp/ws
-          S=$(python3 -c "import pathlib; from xirang_core.manifest import Pkg; print((Pkg(pathlib.Path('$GITHUB_WORKSPACE')).foreign_emit() or {}).get('setup') or '')")
+          S=$(python3 -c "import yaml; d=yaml.safe_load(open('$GITHUB_WORKSPACE/ip.yaml')) or {}; print(next((e.get('setup','') for e in (d.get('emit') or []) if e.get('kind')=='foreign' and e.get('setup')), ''))")
           if [ -n "$S" ]; then
             python3 -m xirang.cli run "$N" "$S"
           fi
