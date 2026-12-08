@@ -1,0 +1,626 @@
+name: pkg-ci
+
+# 组织级可复用流水线。每个 IP 仓的 CI 压到八行：
+#
+#   name: ci
+#   on: [push, pull_request, workflow_dispatch]
+#   jobs:
+#     ip:
+#       uses: Tape-Out/.github/.github/workflows/ip.yml@main
+#       permissions:
+#         contents: write
+#
+# 门禁按代价从低到高排，前面的几乎免费、能挡住绝大多数问题：
+#   清单校验 -> 生成 -> 类型检查 -> 矩阵测试 -> （仅当 hwsrc/ 变了）综合与面积回填
+#
+# 矩阵测试这一道是 xirang test：它把「调度门禁 + 寄存器一致性 + 各仓自己的
+# 行为测试」在整张配置矩阵上各跑一遍。默认配置过了不等于别的配置也过——
+# 门控写漏了的表现恰恰是「关掉了硬件还在」，只有单独关掉那一点看得出来。
+# 本地跑同一条命令即可复现，流水线里不再有自己的一套 grep。
+#
+# 还没写 BSV 的仓也走前几道：寄存器图本身就该被检查，不必等实现。
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: 托管机镜像。默认用最新的 LTS，系统包随之是新的（QEMU 10、Verilator 5.032、Python 3.14）；有特别要求的仓才钉旧的
+        type: string
+        default: ubuntu-26.04
+      bsc-ref:
+        description: 取哪个 bsc 发布版
+        type: string
+        default: "2026.01"
+      synth:
+        description: 是否跑综合。默认只在 hwsrc/ 有改动时跑
+        type: string
+        default: auto
+      nested-subs:
+        description: >-
+          上游自己还挂着一堆子模块时，只取这里列出的几个（空格分隔，相对上游仓根）。
+          留空照旧递归全取；写 none 就一个也不取。CVA6 递归一次会把 core-v-verif 与
+          riscv-isa-manual 一起拖下来，而清单里一个文件都用不到
+        type: string
+        default: ""
+      xirang-ref:
+        description: >-
+          取哪个版本的 xirang。默认跟着主线走，于是**工具要先于仓推送**：
+          仓的门禁克隆的是当时的工具，工具后推就会用旧的跑新的清单。
+          要固定就在这里钉一个标签。
+        type: string
+        default: main
+      apt:
+        description: 各仓测试要的额外系统包（空格分隔），如 riscv-tests 要的 gcc-riscv64-unknown-elf、跑镜像要的 qemu-system-riscv
+        type: string
+        default: ""
+      pip:
+        description: 各仓测试要的额外 Python 包（空格分隔），如上游 cocotb 测试要的 cocotb==1.9.2
+        type: string
+        default: ""
+      sv2v:
+        description: 要 sv2v 就写发布版本（如 v0.0.13），取官方发布的二进制；空着不装
+        type: string
+        default: ""
+      verilator:
+        description: apt 那版（Ubuntu 26.04 是 5.032）够用就写进 apt；要更新的才在这里写标签（如 v5.050），从源码编一次并缓存。空着不装
+        type: string
+        default: ""
+      bender:
+        description: 要 bender 就写发布版本（如 v0.32.1），取官方发布的二进制；空着不装
+        type: string
+        default: ""
+      tasks:
+        description: 只跑清单里这几个任务（空格分隔），不跑矩阵测试。给接在别的作业后面的那一段用，那几个任务不写进 test 段
+        type: string
+        default: ""
+      keep:
+        description: 跑完把仓里这个目录（相对仓根）留成构件 keep-<仓>，同一次运行里后面的作业用 restore 取回
+        type: string
+        default: ""
+      restore:
+        description: 跑之前把同一次运行里的 keep-<仓> 取回到仓里这个目录（相对仓根）
+        type: string
+        default: ""
+      stage:
+        description: 接力里这一棒叫什么：留下的构件叫 keep-<仓>-<这一棒>、测试结果叫 test-<仓>-<这一棒>。一次运行里不止一棒要留东西时用
+        type: string
+        default: ""
+      from:
+        description: restore 取哪一棒留下的；空着是没起名的那一棒（keep-<仓>）
+        type: string
+        default: ""
+      dep-refs:
+        description: 依赖取哪个分支（空格分隔的 仓=分支），没写到的取各仓的默认分支。给手动发起的运行用：依赖的那个提交还没并进主分支时，先对着它验一遍
+        type: string
+        default: ""
+      ecc:
+        description: ECOS ecc 发布版本（用于基础综合与时序签核）
+        type: string
+        default: v0.1.0-alpha.12
+      ecos-flow:
+        description: ECOS 基础流片预设，默认 syn_sta
+        type: string
+        default: syn_sta
+
+permissions:
+  contents: write        # 面积要写进 area 分支
+
+jobs:
+  gate:
+    # spec 分支只放规范原件溯源、area 分支只放面积数据，都没有 ip.yaml；各仓 ci.yml 不限分支，在这里拦
+    if: github.ref_name != 'spec' && github.ref_name != 'area'
+    runs-on: ${{ inputs.os }}
+    steps:
+      # Ubuntu 26.04 的 /tmp 是内存里的 tmpfs，按用户有配额：后端的输出有几个 G，写到一半报 Disk quota exceeded，
+      # 占的还是内存。各步都往 /tmp 下写，所以作业一开始把它换到 /mnt 那块盘上
+      - name: /tmp 放回磁盘
+        run: |
+          if [ "$(findmnt -n -o FSTYPE /tmp)" = tmpfs ]; then
+            sudo mkdir -p /mnt/tmp
+            sudo chmod 1777 /mnt/tmp
+            sudo mount --bind /mnt/tmp /tmp
+          fi
+          df -h /tmp | tail -n 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2      # 要能 diff 上一次提交，判断 hwsrc/ 动没动
+          # 黑盒仓把上游挂在 third_party/，不拉连清单都读不过
+          submodules: ${{ inputs.nested-subs == '' && 'recursive' || true }}
+
+      - name: 取上游自己的子模块（只取用得到的）
+        if: inputs.nested-subs != ''
+        run: |
+          # 路径表对每个上游都试一遍，只取它自己有的：不是它的子模块的路径，git 会报 pathspec 不匹配
+          for d in third_party/*/; do
+            for p in ${{ inputs.nested-subs }}; do
+              git -C "$d" ls-files -s -- "$p" | grep -q '^160000' || continue
+              git -C "$d" submodule update --init --recursive --depth 1 -- "$p"
+            done
+          done
+
+      - name: 额外的系统包
+        if: inputs.apt != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ${{ inputs.apt }}
+
+      - name: 这次改到源码了吗
+        id: changed
+        run: |
+          if git rev-parse HEAD^ >/dev/null 2>&1; then
+            if git diff --name-only HEAD^ HEAD | grep -qE '^hwsrc/|^swsrc/|^htest/|^stest/|^regmap[.]yaml$|^ip[.]yaml$'; then
+              echo "src=yes" >> "$GITHUB_OUTPUT"
+            else
+              echo "src=no" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "src=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 取缓存的 bsc
+        id: bsc-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/bsc-install
+          key: bsc-${{ inputs.bsc-ref }}-${{ inputs.os }}
+
+      # 用官方发布的预编译包。从源码编译要二十多分钟且依赖脆弱，
+      # 而「跟得上上游」靠的是钉住哪个 release，不是自己编。
+      - name: 取 bsc
+        if: steps.bsc-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libtcl8.6 || sudo apt-get install -y -qq tcl
+          ver="${{ inputs.bsc-ref }}"
+          . /etc/os-release
+          for d in "ubuntu-$VERSION_ID" ubuntu-24.04 ubuntu-22.04 debian-12.13; do
+            url="https://github.com/B-Lang-org/bsc/releases/download/$ver/bsc-$ver-$d.tar.gz"
+            if curl -fsSL "$url" -o /tmp/bsc.tgz; then echo "取到 $d"; break; fi
+          done
+          test -s /tmp/bsc.tgz || { echo "::error::没有可用的 bsc 发布包"; exit 1; }
+          mkdir -p "$HOME/bsc-install"
+          tar xzf /tmp/bsc.tgz -C "$HOME/bsc-install" --strip-components=1
+          "$HOME/bsc-install/bin/bsc" -v | head -2
+
+
+      # 缓存命中时上一步不跑，所以单列一步；黑盒仓的生成步骤里也可能回调息壤去装配一块 BSV 的外设
+      - name: bsc 进 PATH
+        run: echo "$HOME/bsc-install/bin" >> "$GITHUB_PATH"
+      # xirang 要 3.14。系统自带的那份不许 pip 往里装，另取一份
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: 装 xirang
+        run: |
+          python3 -m pip install --quiet pyyaml
+          git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
+            https://github.com/Tape-Out/xirang /tmp/xirang
+          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+
+      - name: 额外的 Python 包
+        if: inputs.pip != ''
+        run: python3 -m pip install --quiet ${{ inputs.pip }}
+
+      # Ubuntu 没有 sv2v 的包；SystemVerilog 上游常先过它再给 iverilog
+      - name: sv2v
+        if: inputs.sv2v != ''
+        run: |
+          curl -fsSL -o /tmp/sv2v.zip \
+            "https://github.com/zachjs/sv2v/releases/download/${{ inputs.sv2v }}/sv2v-Linux.zip"
+          unzip -q -o /tmp/sv2v.zip -d "$HOME/sv2v"
+          echo "$HOME/sv2v/sv2v-Linux" >> "$GITHUB_PATH"
+          "$HOME/sv2v/sv2v-Linux/sv2v" --version
+
+      # PULP 系的上游用它管依赖、出文件表
+      - name: bender
+        if: inputs.bender != ''
+        run: |
+          curl -fsSL -o /tmp/bender.txz \
+            "https://github.com/pulp-platform/bender/releases/download/${{ inputs.bender }}/bender-x86_64-unknown-linux-gnu.tar.xz"
+          mkdir -p "$HOME/bender"
+          tar xJf /tmp/bender.txz -C "$HOME/bender" --strip-components=1
+          echo "$HOME/bender" >> "$GITHUB_PATH"
+          "$HOME/bender/bender" --version
+
+      - name: 托管机镜像
+        id: img
+        if: inputs.verilator != ''
+        run: echo "id=$ImageOS" >> "$GITHUB_OUTPUT"
+
+      - name: 取缓存的 Verilator
+        id: vl-cache
+        if: inputs.verilator != ''
+        uses: actions/cache@v6
+        with:
+          path: ~/verilator
+          # 编出来的链接了系统的 libc，托管机换版本就不能再用
+          key: verilator-${{ inputs.verilator }}-${{ steps.img.outputs.id }}
+
+      # Verilator 不出预编译包。apt 那版不够用的上游才钉标签自己编
+      - name: Verilator
+        if: inputs.verilator != ''
+        run: |
+          if [ "${{ steps.vl-cache.outputs.cache-hit }}" != true ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq help2man flex bison libfl-dev zlib1g-dev autoconf
+            git clone --depth 1 --branch ${{ inputs.verilator }} https://github.com/verilator/verilator /tmp/verilator
+            cd /tmp/verilator
+            autoconf
+            ./configure --prefix="$HOME/verilator"
+            make -j"$(nproc)"
+            make install
+          fi
+          echo "$HOME/verilator/bin" >> "$GITHUB_PATH"
+          "$HOME/verilator/bin/verilator" --version
+
+      # 从前这里是四路 grep：kind: library 归库、有 instances 归装配、有 verilog-flat
+      # 归扁平、其余一律算「有寄存器图」。`rvdbg` 这种只出 BSV 的调试模块落进最后一档。
+      # 现在问工具：ip.yaml 写了 targets 就照写的来，没写就由工具按同一套规则推断。
+      - name: 这个包怎么构建
+        id: how
+        run: |
+          D=$(python3 -c "
+          import pathlib
+          from xirang_core.manifest import Pkg
+          p = Pkg(pathlib.Path('$GITHUB_WORKSPACE'))
+          print(' '.join(sorted({v['driver'] for v in p.targets().values()})))")
+          echo "drivers=$D" >> "$GITHUB_OUTPUT"
+          # 单值 kind 照旧按这个优先级，各步的 if 用它
+          for k in library assembly foreign flat regs bsv none; do
+            case " $D " in *" $k "*) echo "kind=$k" >> "$GITHUB_OUTPUT"; break;; esac
+          done
+          echo "目标：$D"
+          # 流片仓可以整颗是别人的黑盒、只套一层顶层：自己没有源码，kind 落到 none，但有 asic 段与整片测试
+          python3 -c "
+          import yaml
+          d = yaml.safe_load(open('$GITHUB_WORKSPACE/ip.yaml')) or {}
+          print('asic=' + ('yes' if d.get('asic') else 'no'))" >> "$GITHUB_OUTPUT"
+
+      # 黑盒那一路要的两样：iverilog 跑上游自己的测试台，pyslang 把展开之后的
+      # 端口表拿回来核对声明。装不上 pyslang 只会少一道核对，不会假装核对过了
+      - name: 黑盒要的工具
+        if: steps.how.outputs.kind == 'foreign'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iverilog
+          python3 -m pip install --quiet pyslang
+
+      - name: 拉依赖
+        env:
+          DEP_REFS: ${{ inputs.dep-refs }}
+        run: |
+          mkdir -p /tmp/ws
+          ln -s "$GITHUB_WORKSPACE" "/tmp/ws/$(basename "$GITHUB_REPOSITORY")"
+          # 依赖与实例用到的包逐层取到头：流片仓可以依赖另一颗流片仓，那一颗自己还有实例。
+          # 黑盒的源码在它自己的子模块里，不连子模块一起取就展不开。
+          # dep-refs 点了名的依赖取指定的分支，取不到就停；点了名却没人依赖的也停，免得写错了名字还照跑
+          python3 - <<'EOF'
+          import os, pathlib, subprocess, yaml
+          ws = pathlib.Path("/tmp/ws")
+          refs = dict(p.split("=", 1) for p in os.environ.get("DEP_REFS", "").split())
+          seen, todo = set(), [(p.name, None) for p in ws.iterdir()]
+          while todo:
+              n, url = todo.pop()
+              if n in seen:
+                  continue
+              seen.add(n)
+              if not (ws / n).exists():
+                  repo_url = url or f"https://github.com/Tape-Out/{n}"
+                  subprocess.run(["git", "clone", "--depth", "1", *(["--branch", refs[n]] if n in refs else []),
+                                  "--recurse-submodules", "--shallow-submodules",
+                                  repo_url, str(ws / n)], check=n in refs)
+              y = ws / n / "ip.yaml"
+              if y.exists():
+                  d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
+                  for dk, dv in (d.get("deps") or {}).items():
+                      if isinstance(dv, dict):
+                          real = dv.get("package", dk)
+                          todo.append((real, dv.get("git")))
+                      else:
+                          todo.append((dk, None))
+                  for i in d.get("instances") or []:
+                      todo.append((i["of"], None))
+          if set(refs) - seen:
+              raise SystemExit(f"dep-refs 里这几个没人依赖：{sorted(set(refs) - seen)}")
+          EOF
+          for d in /tmp/ws/*/; do
+            echo "$(basename "$d") $(git -C "$d" rev-parse --short HEAD 2> /dev/null || echo 不是仓)"
+          done
+
+      # 生成器类的上游（清单写了 setup）：源码要先跑它自己的生成器才有。
+      # 跑的是清单里写明的那条任务，工具本身不代跑
+      - name: 黑盒的生成步骤
+        if: steps.how.outputs.kind == 'foreign'
+        run: |
+          cd /tmp/ws
+          N="$(basename "$GITHUB_REPOSITORY")"
+          S=$(python3 -c "
+          import pathlib
+          from xirang_core.manifest import Pkg
+          print(Pkg(pathlib.Path('$GITHUB_WORKSPACE')).foreign_emit().get('setup') or '')")
+          if [ -n "$S" ]; then python3 -m xirang.cli run "$N" "$S"; else echo "清单没写 setup"; fi
+
+      - name: 清单与锁
+        run: |
+          cd /tmp/ws
+          python3 -m xirang.cli lint "$(basename "$GITHUB_REPOSITORY")"
+
+      # 依赖的 hwsrc/ 也要进 bsc 的搜索路径，否则 import 找不到。
+      # hwsrc/ 装的是硬件源码，目录名不绑语言；当前两种语法都在里面：.bsv 是 BSV，.bs 是 BH。
+      # bsc 一视同仁，import 也认不出区别，所以不分两个目录。
+      - name: 生成并类型检查
+        run: |
+          export PATH="$HOME/bsc-install/bin:$PATH"
+          mkdir -p /tmp/out /tmp/b /tmp/b2 /tmp/rtl
+          cd /tmp/ws
+          N="$(basename "$GITHUB_REPOSITORY")"
+          if [ "${{ steps.how.outputs.kind }}" = none ] && [ "${{ steps.how.outputs.asic }}" = yes ]; then
+            echo "流片仓：没有自己要生成或编译的源码，交付的 .v 由 ran asic 出；测试在下一步"
+            exit 0
+          fi
+          case "${{ steps.how.outputs.kind }}" in
+            library)
+              # 库包不生成东西，也不进地址图。先类型检查，再跑 htest/ 里的行为测试：
+              # 地址图、写选通合并、总线绑定器都住在库包里，错了影响每一个 IP。
+              for f in "$GITHUB_WORKSPACE"/hwsrc/*.bsv "$GITHUB_WORKSPACE"/hwsrc/*.bs; do
+                [ -e "$f" ] || continue
+                bsc +RTS -K512m -RTS -u -bdir /tmp/b -info-dir /tmp/b \
+                    -p "/tmp/out:$(ls -d /tmp/ws/*/hwsrc 2>/dev/null | tr '\n' ':')+" "$f"
+              done
+              cd /tmp/ws && python3 -m xirang.cli test "$N" -o /tmp/lib
+              echo "库包检查完毕"
+              exit 0 ;;
+            assembly)
+              python3 -m xirang.cli build "$N" -o /tmp/asm --no-synth
+              cp /tmp/asm/hwsrc/*.bsv /tmp/out/
+              TOP=$(ls /tmp/out/*Pkg.bsv) ;;
+            flat)
+              python3 -m xirang.cli wrap "$N" -o /tmp/out
+              TOP=$(ls /tmp/out/*Wrap.bsv) ;;
+            foreign)
+              echo "黑盒：RTL 是别人的，我们不生成也不编译它；测试在下一步"
+              exit 0 ;;
+            *)
+              if [ -f "$GITHUB_WORKSPACE/regmap.yaml" ]; then
+                python3 -m xirang.cli gen "$N" -o /tmp/gen
+                cp /tmp/gen/hwsrc/*.bsv /tmp/out/
+                TOP=$(ls /tmp/out/*Regs.bsv)
+              else
+                # 既不挂总线也没有寄存器图的 IP（rvdbg 的 DMI 由 JTAG 进，不对外露控制口）：
+                # 没有生成物可编，直接编 emit 写的那个包。工作区软链在 /tmp/ws 里，路径不必再加
+                TOP="/tmp/ws/$N/hwsrc/$(grep -m1 '^  package:' "$GITHUB_WORKSPACE/ip.yaml" | awk '{print $2}').bsv"
+                [ -f "$TOP" ] || { echo "没有 regmap.yaml，也找不到 emit 写的包 $TOP"; exit 1; }
+              fi ;;
+          esac
+          echo "TOP=$TOP" >> "$GITHUB_ENV"
+          P="/tmp/out:$(ls -d /tmp/ws/*/hwsrc 2>/dev/null | tr '\n' ':')+"
+          echo "BSVPATH=$P" >> "$GITHUB_ENV"
+          # -u 只收一个源文件，依赖靠它自己顺着 import 找
+          bsc +RTS -K512m -RTS -u -bdir /tmp/b -info-dir /tmp/b -p "$P" "$TOP"
+
+      # 一条命令三件事：调度门禁、寄存器一致性、各仓自己的行为测试，
+      # 在整张配置矩阵上各跑一遍。矩阵由 ip.yaml 的 test 段决定，默认 auto：
+      # 每个开关单独开一次、单独关一次，每个参数取两端，外加默认与两个极端。
+      # 装配照 test.axes 扫实例的旋钮，没写就只有默认那一点。
+      # 只改了文档就只跑默认那一点。
+      - name: 取回前一个作业留下的
+        if: inputs.restore != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: keep-${{ github.event.repository.name }}${{ inputs.from != '' && format('-{0}', inputs.from) || '' }}
+          path: ${{ github.workspace }}/${{ inputs.restore }}
+
+      - name: 矩阵测试
+        if: >-
+          steps.how.outputs.kind != 'library' &&
+          (steps.how.outputs.kind != 'none' || steps.how.outputs.asic == 'yes')
+        run: |
+          export PATH="$HOME/bsc-install/bin:$PATH"
+          cd /tmp/ws
+          N="$(basename "$GITHUB_REPOSITORY")"
+          if [ -n "${{ inputs.tasks }}" ]; then
+            # 一个任务红了照样跑完后面的，最后一起算
+            rc=0
+            for t in ${{ inputs.tasks }}; do
+              python3 -m xirang.cli run "$N" "$t" -o "/tmp/mx/$t" || rc=1
+            done
+            exit $rc
+          elif [ "${{ steps.changed.outputs.src }}" = "yes" ]; then
+            python3 -m xirang.cli test "$N" -o /tmp/mx
+          else
+            python3 -m xirang.cli test "$N" -o /tmp/mx --point Default
+          fi
+
+      # 整片测试的 results.xml 与各段的日志留下来：归档流片材料时取的就是流水线上的这一份
+      - name: 留下测试结果
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-${{ github.event.repository.name }}${{ inputs.stage != '' && format('-{0}', inputs.stage) || (inputs.tasks != '' && '-tasks' || '') }}
+          path: |
+            /tmp/mx/**/results.xml
+            /tmp/mx/**/*.log
+            /tmp/mx/**/*.err
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: 留给后面的作业
+        if: always() && inputs.keep != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: keep-${{ github.event.repository.name }}${{ inputs.stage != '' && format('-{0}', inputs.stage) || '' }}
+          path: ${{ github.workspace }}/${{ inputs.keep }}
+          if-no-files-found: warn
+          retention-days: 7
+
+      # 门禁过了还要说得清「这一版是什么」。三张表都读同一份解出来的数据，
+      # 贴进 job summary：审 PR 的人不必把仓拉下来才看得见端点、依赖与引脚。
+      # 摘要失效时 diffsigs 直接说是生成器变了还是源码变了，省掉人去 diff。
+      - name: 这一版是什么
+        if: always() && steps.how.outputs.kind != 'none'
+        run: |
+          cd /tmp/ws
+          N="$(basename "$GITHUB_REPOSITORY")"
+          S="$GITHUB_STEP_SUMMARY"
+          say() { echo "### $1" >> "$S"; echo '```' >> "$S"; shift; "$@" >> "$S" 2>&1 || true; echo '```' >> "$S"; }
+          say "包" python3 -m xirang.cli show "$N"
+          if [ "${{ steps.how.outputs.kind }}" != "library" ]; then
+            say "依赖" python3 -m xirang.cli inspect "$N" --deps
+            say "引脚" python3 -m xirang.cli inspect "$N" --pins
+          fi
+          if [ "${{ steps.how.outputs.kind }}" = "flat" ] || [ "${{ steps.how.outputs.kind }}" = "assembly" ]; then
+            say "构建计划" python3 -m xirang.cli build "$N" --plan --no-synth
+          fi
+          # 价目表失效时，说清是哪一部分变了
+          if python3 -m xirang.cli diffsigs "$N" 2>/dev/null | grep -q "来自生成器\|源码动了"; then
+            say "价目表摘要" python3 -m xirang.cli diffsigs "$N"
+          fi
+
+      # 只打日志：这个仓自己写了多少、什么语言。上游的子模块不算，结论也不受它影响
+      - name: 代码量
+        if: always()
+        continue-on-error: true
+        run: |
+          # apt 源里没有 tokei；v12.1.2 是最后一版发了 Linux 二进制的
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/XAMPPRocky/tokei/releases/download/v12.1.2/tokei-x86_64-unknown-linux-musl.tar.gz |
+            tar xz -C "$HOME/.local/bin" || true
+          if [ -x "$HOME/.local/bin/tokei" ]; then
+            "$HOME/.local/bin/tokei" --exclude third_party "$GITHUB_WORKSPACE" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "tokei 没装上，这一步只是统计，跳过"
+          fi
+
+      # 面积在公共 runner 上量不了：ICS55 的 PDK 要登录 ECOS Factory 才取得到，
+      # 而它既不能进公共仓也不该进缓存。所以这一步**先看有没有 PDK，没有就明说跳过**。
+      #
+      # 原来的写法是「装 ecc -> 综合 -> `|| true` -> 复制 `2>/dev/null || true`」，
+      # 于是 `pdk.root is not a directory: /home/heke/...` 这个必然失败被完整吞掉，
+      # area 分支每次照样提交一个只有时间戳的空目录，流水线照样绿。
+      # **上线至今一个面积数据都没产出过，而没有任何人看得出来。**
+      #
+      # 正确性现在由另一条门禁担：`xirang lint` 会在源码变了而价目表没重测时报错，
+      # 那条不需要 PDK。面积由本机 `xirang recal --apply` 测。
+      - name: Verilator lint
+        if: >-
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes'
+        continue-on-error: true
+        run: |
+          if ! command -v verilator >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq verilator
+          fi
+          export PATH="$HOME/bsc-install/bin:$PATH"
+          N="$(basename "$GITHUB_REPOSITORY")"
+          cd /tmp/ws
+          if [ "${{ steps.how.outputs.kind }}" = "flat" ]; then
+            python3 -m xirang.cli build "$N" --neutral --no-synth -o /tmp/vlint
+          else
+            python3 -m xirang.cli build "$N" --no-synth -o /tmp/vlint
+          fi
+          python3 - <<'PYEOF'
+          import pathlib, re
+          from xirang_back import ecc
+          from xirang_ws import find
+          ws = find.roots(["/tmp/ws"])
+          idx = find.index(ws)
+          out = pathlib.Path("/tmp/vlint")
+          hw = out / "hwsrc"
+          cands = sorted(hw.glob("*Pkg.bsv")) or sorted(hw.glob("*Bare.bsv")) or sorted(hw.glob("*Wrap.bsv")) or sorted(hw.glob("*.bsv"))
+          top = cands[0]
+          m = re.search(r"module\s+(mk\w+)", top.read_text(encoding="utf-8"))
+          mod = m.group(1) if m else ("mk" + top.stem)
+          srcs = [str(d) for p in idx.values() for d in p.dirs("hwsrc")]
+          ecc.rtl(out, mod, srcs, "hwsrc", top_src=top)
+          PYEOF
+          if [ -d /tmp/vlint/rtl ] && ls /tmp/vlint/rtl/*.v >/dev/null 2>&1; then
+            verilator --lint-only -Wno-DECLFILENAME -I/tmp/vlint/rtl /tmp/vlint/rtl/*.v
+          fi
+
+      - name: 取缓存的 ECOS ecc 与 PDK
+        id: ecc-cache
+        if: |
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes' && inputs.synth != 'never'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/ecc
+            ~/.local/bin/ecc
+          key: ecc-${{ inputs.ecc }}-${{ inputs.os }}
+
+      - name: 综合并回填面积（ECOS ecc ${{ inputs.ecos-flow }}）
+        id: synth
+        if: |
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes' && inputs.synth != 'never'
+        continue-on-error: true
+        run: |
+          if [ ! -x "$HOME/.local/bin/ecc" ] || [ -z "$(ls -d "$HOME"/.local/share/ecc/pdks/*/v* 2>/dev/null)" ]; then
+            curl -fsSL "https://release.openecos.com/installers/ecc/${{ inputs.ecc }}/ecc-installer.sh" \
+              | sh -s -- --with-toolchain --download-source github
+          fi
+          export PATH="$HOME/.local/bin:$HOME/bsc-install/bin:$PATH"
+          N="$(basename "$GITHUB_REPOSITORY")"
+          cd /tmp/ws
+          if [ "${{ steps.how.outputs.kind }}" = "flat" ]; then
+            python3 -m xirang.cli build "$N" --neutral -o /tmp/syn
+          else
+            python3 -m xirang.cli build "$N" -o /tmp/syn
+          fi
+          mkdir -p /tmp/area /tmp/ecos-syn
+          cp /tmp/syn/*.json /tmp/area/ 2>/dev/null || true
+          cp -f /tmp/syn/ecc.toml /tmp/ecos-syn/ 2>/dev/null || true
+          cp -f /tmp/syn/default/Synthesis_yosys/log/Synthesis.log /tmp/ecos-syn/ 2>/dev/null || true
+          if [ -s /tmp/ecos-syn/Synthesis.log ]; then
+            echo "### ECOS ecc (${{ inputs.ecos-flow }}) 综合摘要" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "Number of cells:|Chip area for module" /tmp/ecos-syn/Synthesis.log | tail -n 10 >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "have=$(ls /tmp/area/*.json 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: 留下 ECOS 综合构件
+        if: |
+          always() &&
+          (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
+          steps.changed.outputs.src == 'yes' && inputs.synth != 'never'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ecos-syn-${{ github.event.repository.name }}
+          path: /tmp/ecos-syn
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: 面积没测出来就说出来
+        if: |
+          steps.how.outputs.kind == 'flat' &&
+          steps.changed.outputs.src == 'yes' && inputs.synth != 'never' &&
+          steps.synth.outputs.have == ''
+        run: echo "::warning::综合没有产出面积数据，area 分支这次不更新——见上一步的日志"
+
+      # 机器人不签名（D54）。面积写 area 分支，人 review 之后再搬进主分支——
+      # 机器人永远碰不到主分支。
+      #
+      # **没有数据就不提交**：原来无条件提交，于是分支里只有一个 measured_at，
+      # 看起来一直在更新，其实一个数都没有。
+      - name: 把面积写进 area 分支
+        if: |
+          steps.changed.outputs.src == 'yes' && github.event_name == 'push' &&
+          steps.synth.outputs.have != '' && steps.synth.outputs.have != '0' &&
+          steps.synth.outputs.have != 'skip'
+        run: |
+          git config user.name  "xirang-bot"
+          git config user.email "bot@tape-out.invalid"
+          git config commit.gpgsign false
+          git fetch origin area:area 2>/dev/null || git checkout --orphan area
+          git checkout area 2>/dev/null || true
+          git rm -rq --cached . 2>/dev/null || true
+          mkdir -p area && cp -r /tmp/area/* area/
+          date -u +%FT%TZ > area/measured_at
+          git add area
+          git commit -m "area: ${GITHUB_SHA::8}" || exit 0
+          git push origin area
