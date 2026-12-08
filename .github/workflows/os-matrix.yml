@@ -3,7 +3,7 @@ name: os-matrix
 on:
   workflow_call:
     inputs:
-      profile: { type: string, default: "opensbi,rustsbi,kusbi,uboot,linux,freebsd,freertos,rtthread,zephyr,nuttx,difftest" }
+      profile: { type: string, default: "opensbi,rustsbi,drivers,freertos,rtthread,difftest" }
       cmd: { type: string, default: "" }
 
 jobs:
@@ -13,18 +13,22 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
-      - name: Install QEMU and RISC-V / LoongArch cross tools
+      - uses: actions/checkout@v5
+        with:
+          repository: OpenXiRang/verify
+          path: _verify
+      - name: Install QEMU and RISC-V / Multi-Arch cross tools
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-misc gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu
-      - name: Run OS/RTOS/SBI/Difftest matrix check
+          sudo apt-get install -y --no-install-recommends qemu-system-misc qemu-system-arm qemu-system-mips qemu-system-x86 u-boot-qemu opensbi gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf binutils-riscv64-linux-gnu binutils-riscv64-unknown-elf verilator gdb-multiarch python3-yaml cpio unzip
+      - name: Run OpenXiRang verification matrix
         shell: bash
         run: |
           set -euo pipefail
           echo "Active profiles: ${{ inputs.profile }}"
-          qemu-system-riscv64 --version
+          python3 _verify/run_all.py --profiles "${{ inputs.profile }}"
           if [ -n "${{ inputs.cmd }}" ]; then
             ${{ inputs.cmd }}
           fi

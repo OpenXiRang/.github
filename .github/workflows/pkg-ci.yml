@@ -6,7 +6,7 @@ name: pkg-ci
 #   on: [push, pull_request, workflow_dispatch]
 #   jobs:
 #     ip:
-#       uses: Tape-Out/.github/.github/workflows/ip.yml@main
+#       uses: OpenXiRang/.github/.github/workflows/ip.yml@main
 #       permissions:
 #         contents: write
 #
@@ -196,7 +196,7 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml
           git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
-            https://github.com/Tape-Out/xirang /tmp/xirang
+            https://github.com/OpenXiRang/xirang /tmp/xirang
           echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
 
       - name: 额外的 Python 包
@@ -307,7 +307,7 @@ jobs:
                   continue
               seen.add(n)
               if not (ws / n).exists():
-                  repo_url = url or f"https://github.com/Tape-Out/{n}"
+                  repo_url = url or f"https://github.com/OpenXiRang/{n}"
                   subprocess.run(["git", "clone", "--depth", "1", *(["--branch", refs[n]] if n in refs else []),
                                   "--recurse-submodules", "--shallow-submodules",
                                   repo_url, str(ws / n)], check=n in refs)

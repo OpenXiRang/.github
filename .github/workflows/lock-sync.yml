@@ -9,7 +9,7 @@ name: lock-sync
 #     workflow_dispatch:
 #   jobs:
 #     bump:
-#       uses: Tape-Out/.github/.github/workflows/bump.yml@main
+#       uses: OpenXiRang/.github/.github/workflows/bump.yml@main
 #       permissions:
 #         contents: write
 #         pull-requests: write
@@ -52,7 +52,7 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml
           git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
-            https://github.com/Tape-Out/xirang /tmp/xirang
+            https://github.com/OpenXiRang/xirang /tmp/xirang
           echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
           echo "XR_SHA=$(git -C /tmp/xirang rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
@@ -70,7 +70,7 @@ jobs:
                   continue
               seen.add(n)
               if not (ws / n).exists():
-                  subprocess.run(["git", "clone", "--depth", "1", f"https://github.com/Tape-Out/{n}", str(ws / n)])
+                  subprocess.run(["git", "clone", "--depth", "1", f"https://github.com/OpenXiRang/{n}", str(ws / n)])
               y = ws / n / "ip.yaml"
               if y.exists():
                   d = yaml.safe_load(y.read_text()) or {}

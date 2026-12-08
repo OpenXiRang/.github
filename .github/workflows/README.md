@@ -8,7 +8,7 @@ name: ci
 on: [push, pull_request]
 jobs:
   ip:
-    uses: Tape-Out/.github/.github/workflows/ip.yml@main
+    uses: OpenXiRang/.github/.github/workflows/ip.yml@main
 ```
 
 Gates run cheapest first: manifest and lock, then generation, then the bsc type check,
@@ -33,7 +33,7 @@ name: asic
 on: workflow_dispatch
 jobs:
   asic:
-    uses: Tape-Out/.github/.github/workflows/asic.yml@main
+    uses: OpenXiRang/.github/.github/workflows/asic.yml@main
 ```
 
 ECC, the synthesis tools and the ICS55 PDK come from the installer ECOS publishes; the `ecc`
@@ -61,7 +61,7 @@ on:
         default: ''
 jobs:
   ip:
-    uses: Tape-Out/.github/.github/workflows/ip.yml@main
+    uses: OpenXiRang/.github/.github/workflows/ip.yml@main
     with:
       dep-refs: ${{ inputs.dep_refs }}
 ```

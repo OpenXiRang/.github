@@ -42,7 +42,9 @@ jobs:
             pip install --break-system-packages cocotb pytest
           fi
           if [ "${{ inputs.nvc }}" = "true" ]; then
-            echo "nvc optional toolchain check"
+            curl -fsSL -o /tmp/nvc.deb https://github.com/nickg/nvc/releases/download/r1.23.1/nvc_1.23.1-1_amd64_ubuntu-26.04.deb
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends /tmp/nvc.deb
           fi
           if [ "${{ inputs.gsim }}" = "true" ]; then
             echo "gsim optional toolchain check"

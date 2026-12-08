@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo mkdir -p /mnt/w
           sudo chown "$USER" /mnt/w
-          gh run download "${{ inputs.run }}" -R "Tape-Out/${{ inputs.repo }}" -D /mnt/w/dl
+          gh run download "${{ inputs.run }}" -R "OpenXiRang/${{ inputs.repo }}" -D /mnt/w/dl
           find /mnt/w/dl -type f -printf '%s %p\n'
           tar --zstd -xf "$(find /mnt/w/dl -name '*.tar.zst' | head -n 1)" -C /mnt/w
           rm -rf /mnt/w/dl

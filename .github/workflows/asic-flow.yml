@@ -7,7 +7,7 @@ name: asic-flow
 #   on: workflow_dispatch
 #   jobs:
 #     asic:
-#       uses: Tape-Out/.github/.github/workflows/asic.yml@main
+#       uses: OpenXiRang/.github/.github/workflows/asic.yml@main
 #
 # 跑的就是本机那一条 ran asic。ecc、综合工具与 PDK 由 ECOS 公开发布的安装脚本来装，
 # 脚本里钉着各件的版本与摘要；输入 ecc 选的是哪一版脚本。
@@ -129,7 +129,7 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml pyslang
           git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
-            https://github.com/Tape-Out/xirang /tmp/xirang
+            https://github.com/OpenXiRang/xirang /tmp/xirang
           echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
           echo "$HOME/bsc-install/bin" >> "$GITHUB_PATH"
 
@@ -168,7 +168,7 @@ jobs:
               if not (ws / n).exists():
                   subprocess.run(["git", "clone", "--depth", "1", *(["--branch", refs[n]] if n in refs else []),
                                   "--recurse-submodules", "--shallow-submodules",
-                                  f"https://github.com/Tape-Out/{n}", str(ws / n)], check=n in refs)
+                                  f"https://github.com/OpenXiRang/{n}", str(ws / n)], check=n in refs)
               y = ws / n / "ip.yaml"
               if y.exists():
                   d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
@@ -218,7 +218,7 @@ jobs:
         run: |
           cd /tmp/ws
           N="$(basename "$GITHUB_REPOSITORY")"
-          gh run download "${{ inputs.from-run }}" -R "Tape-Out/${{ inputs.from-where }}" -n "deliver-$N-rtl2gds" -D /tmp/deliver
+          gh run download "${{ inputs.from-run }}" -R "OpenXiRang/${{ inputs.from-where }}" -n "deliver-$N-rtl2gds" -D /tmp/deliver
           ls -la /tmp/deliver
           python3 -m xirang.cli asic "$N" --no-run -o /tmp/asic
 

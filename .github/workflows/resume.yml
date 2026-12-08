@@ -57,7 +57,7 @@ jobs:
         run: |
           sudo mkdir -p /mnt/w
           sudo chown "$USER" /mnt/w
-          gh run download "${{ inputs.run }}" -R "Tape-Out/${{ inputs.where || inputs.repo }}" -n "asic-${{ inputs.repo }}-rtl2gds" -D /mnt/w/dl
+          gh run download "${{ inputs.run }}" -R "OpenXiRang/${{ inputs.where || inputs.repo }}" -n "asic-${{ inputs.repo }}-rtl2gds" -D /mnt/w/dl
           tar --zstd -xf "$(find /mnt/w/dl -name '*.tar.zst' | head -n 1)" -C /mnt/w
           rm -rf /mnt/w/dl
           # 工作区里记的是当时的绝对路径
@@ -72,7 +72,7 @@ jobs:
             | sh -s -- --with-toolchain --download-source github
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/ecc" version
-          git clone -q --depth 1 --branch "${{ inputs.xirang-ref }}" https://github.com/Tape-Out/xirang /tmp/xirang
+          git clone -q --depth 1 --branch "${{ inputs.xirang-ref }}" https://github.com/OpenXiRang/xirang /tmp/xirang
           sudo apt-get install -y -q python3-yaml > /dev/null
 
       - name: 接着跑

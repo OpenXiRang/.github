@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   forward:
-    uses: Tape-Out/.github/.github/workflows/sub-sync.yml@main
+    uses: OpenXiRang/.github/.github/workflows/sub-sync.yml@main
     with:
       hold: ${{ inputs.hold }}
       xirang-ref: ${{ inputs.xirang-ref }}

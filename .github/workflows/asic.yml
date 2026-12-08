@@ -53,7 +53,7 @@ permissions:
 
 jobs:
   forward:
-    uses: Tape-Out/.github/.github/workflows/asic-flow.yml@main
+    uses: OpenXiRang/.github/.github/workflows/asic-flow.yml@main
     with:
       os: ${{ inputs.os }}
       flow: ${{ inputs.flow }}
