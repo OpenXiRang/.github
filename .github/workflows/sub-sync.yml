@@ -1,37 +1,11 @@
 name: sub-sync
 
-# 半月一次的上游巡检。组织级可复用流水线，每个挂了子模块的仓调用方压到十行：
-#
-#   name: subs
-#   on:
-#     schedule:
-#       - cron: "23 4 1,16 * *"
-#     workflow_dispatch:
-#   jobs:
-#     subs:
-#       uses: Tape-Out/.github/.github/workflows/subs.yml@main
-#       permissions:
-#         contents: write
-#         pull-requests: write
-#
-# 黑盒仓把别人的 RTL 挂在 third_party/ 下当子模块。子模块钉的是一个提交号，
-# 上游往前走了它不会自己跟——**不跟不会报错，只会让我们一直对着一份越来越旧的
-# 源码量面积、跑测试**。所以要有一条按时间来的。
-#
-# **跟之前先验**：拉到上游最新之后跑一遍 xirang test。上游改了端口、改了参数、
-# 或者行为变了，这一步就红——那正是我们要知道的事。盲目跟进比不跟更糟。
-#
-# **机器人不签名，也不碰主分支**：有改动就推侧分支开 PR，人 review 后再合。
-
 on:
   workflow_call:
     inputs:
       hold:
         description: >-
-          按需求钉死、**不许跟**的子模块（空格分隔的路径）。有些上游之间的版本是
-          互相咬合的：NE16 的 Bender.yml 要 hwpe-stream 1.6.4 配 hci 1.0.6，跟到
-          最新会少掉 hci 还在驱动的端口。这种钉死是设计，不是疏忽，巡检不该每半月
-          报一次红。**钉住的要在仓里写明为什么**
+          按需求钉死、不许跟的子模块（空格分隔的路径）
         type: string
         default: ""
       xirang-ref:
@@ -49,33 +23,51 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
-      - name: 有子模块吗
-        id: has
+      - name: 读取 ci.yml 配置与子模块状态
+        id: meta
         run: |
           if [ -f .gitmodules ]; then
             echo "yes=1" >> "$GITHUB_OUTPUT"
-            git submodule status | sed 's/^/  /'
           else
-            echo "这个仓没有子模块，没什么可巡的"
+            echo "yes=0" >> "$GITHUB_OUTPUT"
           fi
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, yaml
+          ci = '.github/workflows/ci.yml'
+          w = {}
+          if os.path.exists(ci):
+              d = yaml.safe_load(open(ci)) or {}
+              for j in (d.get('jobs') or {}).values():
+                  if isinstance(j, dict) and 'with' in j:
+                      w.update(j['with'] or {})
+          for k in ('apt', 'pip', 'bender', 'verilator', 'nested-subs'):
+              v = str(w.get(k, '') or '').strip().replace('\n', ' ')
+              print(f"{k.replace('-', '_')}={v}")
+          PY
 
       - name: 跟到上游最新
         id: bump
-        if: steps.has.outputs.yes == '1'
+        if: steps.meta.outputs.yes == '1'
         run: |
           HOLD="${{ inputs.hold }}"
-          if [ -n "$HOLD" ]; then
-            echo "按需求钉住、不跟的：$HOLD"
-            # 逐个跟，钉住的跳过。`--remote` 没有排除项，只能自己挑
-            for p in $(git config -f .gitmodules --get-regexp path | awk '{print $2}'); do
-              case " $HOLD " in *" $p "*) echo "  跳过 $p"; continue;; esac
-              git submodule update --remote -- "$p"
-            done
-          else
-            git submodule update --remote --recursive
-          fi
+          NESTED="${{ steps.meta.outputs.nested_subs }}"
+          for p in $(git config -f .gitmodules --get-regexp path | awk '{print $2}'); do
+            case " $HOLD " in *" $p "*) echo "  跳过 $p"; continue;; esac
+            git submodule update --remote -- "$p"
+            if [ "$NESTED" = "none" ]; then
+              true
+            elif [ -n "$NESTED" ]; then
+              for n in $NESTED; do
+                if [ -e "$p/$n" ] || git -C "$p" config -f .gitmodules --get-regexp path 2>/dev/null | grep -q "$n"; then
+                  git -C "$p" submodule update --init --recursive -- "$n" || true
+                fi
+              done
+            else
+              git -C "$p" submodule update --init --recursive || true
+            fi
+          done
           if git diff --quiet; then
             echo "changed=no" >> "$GITHUB_OUTPUT"
             echo "上游没动"
@@ -85,7 +77,6 @@ jobs:
             git diff --submodule=log | head -40
           fi
 
-      # xirang 要 3.14；托管机自带 3.12，连 PurePath.full_match 都没有
       - uses: actions/setup-python@v7
         if: steps.bump.outputs.changed == 'yes'
         with:
@@ -95,20 +86,51 @@ jobs:
         if: steps.bump.outputs.changed == 'yes'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq iverilog
-          python3 -m pip install --quiet pyyaml pyslang
-          git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
-            https://github.com/Tape-Out/xirang /tmp/xirang
+          sudo apt-get install -y -qq iverilog ${{ steps.meta.outputs.apt }}
+          python3 -m pip install --quiet pyyaml pyslang ${{ steps.meta.outputs.pip }}
+          BENDER="${{ steps.meta.outputs.bender }}"
+          if [ -n "$BENDER" ]; then
+            curl -fsSL -o /tmp/bender.txz               "https://github.com/pulp-platform/bender/releases/download/$BENDER/bender-x86_64-unknown-linux-gnu.tar.xz"
+            mkdir -p "$HOME/bender"
+            tar xJf /tmp/bender.txz -C "$HOME/bender" --strip-components=1
+            echo "$HOME/bender" >> "$GITHUB_PATH"
+          fi
+          git clone --depth 1 --branch ${{ inputs.xirang-ref }}             "https://github.com/${{ github.repository_owner }}/xirang" /tmp/xirang
           echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
 
-      # 跟之前先验：上游改了端口、改了参数、行为变了，都该在这里红出来
-      - name: 跟完还过得去吗
+      - name: verilator cache
+        if: steps.bump.outputs.changed == 'yes' && steps.meta.outputs.verilator != ''
+        uses: actions/cache@v5
+        with:
+          path: ~/verilator
+          key: verilator-${{ steps.meta.outputs.verilator }}-ubuntu-26.04
+
+      - name: verilator build
+        if: steps.bump.outputs.changed == 'yes' && steps.meta.outputs.verilator != ''
+        run: |
+          if [ ! -x "$HOME/verilator/bin/verilator" ]; then
+            sudo apt-get install -y -qq autoconf flex bison help2man
+            git clone --depth 1 --branch "${{ steps.meta.outputs.verilator }}" https://github.com/verilator/verilator /tmp/verilator
+            cd /tmp/verilator
+            autoconf
+            ./configure --prefix="$HOME/verilator"
+            make -j"$(nproc)"
+            make install
+          fi
+          echo "$HOME/verilator/bin" >> "$GITHUB_PATH"
+
+      - name: 运行 setup 与矩阵验证
         if: steps.bump.outputs.changed == 'yes'
         run: |
           mkdir -p /tmp/ws
-          ln -s "$GITHUB_WORKSPACE" "/tmp/ws/$(basename "$GITHUB_REPOSITORY")"
+          N="$(basename "$GITHUB_REPOSITORY")"
+          ln -s "$GITHUB_WORKSPACE" "/tmp/ws/$N"
           cd /tmp/ws
-          python3 -m xirang.cli test "$(basename "$GITHUB_REPOSITORY")"
+          S=$(python3 -c "import pathlib; from xirang_core.manifest import Pkg; print((Pkg(pathlib.Path('$GITHUB_WORKSPACE')).foreign_emit() or {}).get('setup') or '')")
+          if [ -n "$S" ]; then
+            python3 -m xirang.cli run "$N" "$S"
+          fi
+          python3 -m xirang.cli test "$N"
 
       - name: 开 PR
         if: steps.bump.outputs.changed == 'yes'
@@ -119,11 +141,10 @@ jobs:
           printf '%s\n' \
             'chore: follow the upstream submodules.' \
             '' \
-            'The monthly upstream sweep moved the pinned commits forward. The matrix and' \
-            "the black box receipt both passed against the new sources, so what changed" \
-            'is upstream, not us.' \
+            'The scheduled upstream sweep moved the pinned commits forward. Setup and' \
+            'matrix tests passed against the new sources.' \
             > /tmp/msg
-          git config user.name tape-out-bot
+          git config user.name openxirang-bot
           git config user.email bot@users.noreply.github.com
           git checkout -b "$br"
           git commit -s -a -F /tmp/msg
