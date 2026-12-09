@@ -8,14 +8,26 @@ on:
   workflow_dispatch:
     inputs:
       repo:
-        description: 哪个流片仓，如 to2610-gpu
+        description: 哪个仓，如 to2610-gpu 或 uart
         required: true
+        type: string
       run:
-        description: 后端那一次的 run id
-        required: true
+        description: 后端那一次的 run id（rtl2gds 模式必填）
+        required: false
+        type: string
+        default: ""
       ecc:
         description: ecc 的版本
+        type: string
         default: v0.1.0-alpha.12
+      mode:
+        description: "rtl2gds | standalone-ip"
+        type: string
+        default: rtl2gds
+      xirang-ref:
+        description: standalone-ip 模式使用的 xirang 分支或标签
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -23,12 +35,14 @@ permissions:
 
 jobs:
   deliver:
+    if: inputs.mode != 'standalone-ip'
     runs-on: ubuntu-26.04
     steps:
       - name: 取整包并解开
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test -n "${{ inputs.run }}" || { echo "::error::rtl2gds 模式需要提供 run id"; exit 1; }
           sudo mkdir -p /mnt/w
           sudo chown "$USER" /mnt/w
           gh run download "${{ inputs.run }}" -R "OpenXiRang/${{ inputs.repo }}" -D /mnt/w/dl
@@ -69,5 +83,104 @@ jobs:
         with:
           name: deliver-${{ inputs.repo }}-rtl2gds
           path: /mnt/w/deliver
+          retention-days: 30
+          if-no-files-found: error
+
+  standalone-ip:
+    if: inputs.mode == 'standalone-ip'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: OpenXiRang/${{ inputs.repo }}
+          submodules: recursive
+          path: target
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: 装 xirang 与 bsc
+        run: |
+          python3 -m pip install --quiet pyyaml
+          git clone --depth 1 --branch "${{ inputs.xirang-ref }}" \
+            https://github.com/OpenXiRang/xirang /tmp/xirang
+          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libtcl8.6 || sudo apt-get install -y -qq tcl
+          . /etc/os-release
+          for d in "ubuntu-$VERSION_ID" ubuntu-24.04 ubuntu-22.04 debian-12.13; do
+            url="https://github.com/B-Lang-org/bsc/releases/download/2026.01/bsc-2026.01-$d.tar.gz"
+            if curl -fsSL "$url" -o /tmp/bsc.tgz; then break; fi
+          done
+          if [ -s /tmp/bsc.tgz ]; then
+            mkdir -p "$HOME/bsc-install"
+            tar xzf /tmp/bsc.tgz -C "$HOME/bsc-install" --strip-components=1
+            echo "$HOME/bsc-install/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: 生成零工具链依赖 standalone-ip 交付包
+        run: |
+          sudo mkdir -p /mnt/w/deliver-standalone-ip
+          sudo chown -R "$USER" /mnt/w
+          mkdir -p /tmp/ws /tmp/out-ip
+          ln -s "$GITHUB_WORKSPACE/target" "/tmp/ws/${{ inputs.repo }}"
+          for m in "$GITHUB_WORKSPACE"/target/packages/*/ip.yaml "$GITHUB_WORKSPACE"/target/*/ip.yaml; do
+            [ -f "$m" ] || continue
+            d=$(dirname "$m")
+            pkg=$(basename "$d")
+            [ "$pkg" = "third_party" ] && continue
+            [ -e "/tmp/ws/$pkg" ] || ln -s "$d" "/tmp/ws/$pkg"
+          done
+          python3 - <<'EOF'
+          import pathlib, subprocess, yaml
+          ws = pathlib.Path("/tmp/ws")
+          seen, todo = set(), [p.name for p in ws.iterdir()]
+          while todo:
+              n = todo.pop()
+              if n in seen:
+                  continue
+              seen.add(n)
+              if not (ws / n).exists():
+                  subprocess.run(["git", "clone", "--depth", "1", "--recurse-submodules", "--shallow-submodules",
+                                  f"https://github.com/OpenXiRang/{n}", str(ws / n)], check=False)
+              for yn in ("ip.yaml", "workspace.yaml"):
+                  y = ws / n / yn
+                  if y.exists():
+                      d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
+                      for dk, dv in (d.get("deps") or {}).items():
+                          todo.append(dv.get("package", dk) if isinstance(dv, dict) else dk)
+                      for i in d.get("instances") or []:
+                          todo.append(i["of"])
+          EOF
+          cd /tmp/ws
+          if [ -f "$GITHUB_WORKSPACE/target/ip.yaml" ]; then
+            PKGS="${{ inputs.repo }}"
+          else
+            PKGS=$(for m in "$GITHUB_WORKSPACE"/target/packages/*/ip.yaml "$GITHUB_WORKSPACE"/target/*/ip.yaml; do
+              [ -f "$m" ] && basename "$(dirname "$m")"
+            done)
+          fi
+          for pkg in $PKGS; do
+            dst="/tmp/out-ip/$pkg"
+            mkdir -p "$dst"
+            if [ -f "/tmp/ws/$pkg/regmap.yaml" ]; then
+              cp -f "/tmp/ws/$pkg/regmap.yaml" "$dst/"
+              python3 -m xirang.cli gen "$pkg" -o "$dst/gen" || true
+              python3 -m xirang.cli export "$pkg" -f h -o "$dst/${pkg}.h" || true
+              python3 -m xirang.cli export "$pkg" -f svd -o "$dst/${pkg}.svd" || true
+              python3 -m xirang.cli export "$pkg" -f rdl -o "$dst/regmap.rdl" || true
+            fi
+            python3 -m xirang.cli build "$pkg" --neutral --no-synth -o "$dst/build" 2>/dev/null || true
+            cp -f /tmp/ws/"$pkg"/hwsrc/*.v /tmp/ws/"$pkg"/hwsrc/*.sv "$dst/" 2>/dev/null || true
+            find "$dst" -mindepth 2 -type f \( -name '*.v' -o -name '*.sv' -o -name '*.h' -o -name '*.svd' \) -exec cp -f {} "$dst/" \; 2>/dev/null || true
+          done
+          tar -czf "/mnt/w/deliver-standalone-ip/deliver-${{ inputs.repo }}-standalone-ip.tar.gz" -C /tmp/out-ip .
+          ls -lh /mnt/w/deliver-standalone-ip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deliver-${{ inputs.repo }}-standalone-ip
+          path: /mnt/w/deliver-standalone-ip
           retention-days: 30
           if-no-files-found: error

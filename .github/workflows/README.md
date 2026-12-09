@@ -1,15 +1,24 @@
 # workflows
 
-`ip.yml` is the organisation-wide pipeline every IP repository calls. A repository's own
-CI is six lines:
+`pkg-ci.yml` (also exposed via the `ip.yml` compatibility shim) is the organization-wide pipeline called by IP and domain-workspace repositories. A repository's own CI is six lines:
 
 ```yaml
 name: ci
 on: [push, pull_request]
 jobs:
   ip:
-    uses: OpenXiRang/.github/.github/workflows/ip.yml@main
+    uses: OpenXiRang/.github/.github/workflows/pkg-ci.yml@main
 ```
+
+Canonical reusable workflows:
+
+- `pkg-ci.yml`: supports both single-IP repos (`ip.yaml`) and domain workspaces (`workspace.yaml` + `packages/*`), running `ran lint`, `ran audit`, type checking, and matrix tests.
+- `pkg-deliver.yml`: packages ASIC backend outputs (`mode: rtl2gds`) or zero-toolchain Verilog/SV + C + SVD + RDL bundles (`mode: standalone-ip`).
+- `lock-sync.yml` / `sub-sync.yml` / `org-stats.yml`: scheduled lockfile sweeps, submodule bumps, and org metrics.
+- `asic-flow.yml` / `asic-resume.yml`: full RTL-to-GDS execution and checkpoint resumption.
+- `eda-sim.yml` / `mlvp-verify.yml` / `os-matrix.yml`: multi-EDA simulation, Python MLVP verification, and QEMU OS/RTOS difftest matrices.
+
+Legacy entrypoints (`ip.yml`, `asic.yml`, `resume.yml`, `deliver.yml`, `bump.yml`, `subs.yml`, `stats.yml`) remain available as compatibility shims.
 
 Gates run cheapest first: manifest and lock, then generation, then the bsc type check,
 then the schedule check. Only a change under `hwsrc/`, `ip.yaml` or `regmap.yaml` triggers
@@ -24,7 +33,7 @@ Areas are written by the bot to an `area` branch, unsigned. Every commit on a ma
 branch in this organisation is signed by a person; the bot never touches one. A human
 reviews what landed on `area` and moves the numbers across.
 
-`asic.yml` runs the backend of a tape-out design from RTL to layout with the same `ran asic`
+`asic-flow.yml` (`asic.yml`) runs the backend of an ASIC design from RTL to layout with the same `ran asic`
 used on a workstation, and keeps the outputs as an artifact. It takes hours, so a repository
 calls it from a workflow that is only started by hand:
 

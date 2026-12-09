@@ -1,26 +1,27 @@
-# Contributing to Tape-Out
+# Contributing to OpenXiRang
 
-Tape-Out is an open hardware IP library in Bluespec. Each IP lives in its own repository, describes itself in `ip.yaml` and `regmap.yaml` as defined in [`spec`](https://github.com/Tape-Out/xrspec), and is generated, tested and priced by [`xirang`](https://github.com/Tape-Out/xirang).
+OpenXiRang is a polyglot open hardware ecosystem supporting Bluespec (BSV/BH), SystemVerilog, Verilog, Chisel, SpinalHDL, Amaranth, Veryl, Clash, VHDL, and CIRCT. Each IP or domain workspace describes itself in `ip.yaml` / `workspace.yaml` and `regmap.yaml` against [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0, and is verified, solved, and priced by [`xirang`](https://github.com/OpenXiRang/xirang).
 
 ## Setting up
 
-    git clone https://github.com/Tape-Out/xirang
-    cd xirang && uv sync && uv run ran --help
+    git clone --recurse-submodules https://github.com/OpenXiRang/xirang
+    cd xirang && uv sync --all-packages && uv run ran --help
 
 You also need [bsc](https://github.com/B-Lang-org/bsc) on `PATH`. Clone the IP repositories you work on side by side in one directory and run `ran` from there; `ran -p <dir>` adds another place to look for packages.
 
 ## Before you open a pull request
 
-    ran lint <package>
+    ran lint <package> --target pdkics55
+    ran solve <package> --target pdkics55
     ran test <package>
 
-`ran test` goes over every point of the package's configuration matrix: the schedule gate, the register map consistency check and the package's own behaviour tests. The default configuration passing says nothing about the others.
+`ran solve` checks combinational loop cuts (`XR-SCHED-003`), NoC virtual-channel stratification (`XR-NOC-001`), TechABI / SocketABI matching (`XR-TECH-001` / `XR-SOC-001`), and Diplomacy purity (`XR-DIP-001`). `ran test` goes over every point of the package's configuration matrix. The default configuration passing says nothing about the others.
 
-If you changed `hwsrc/`, `ip.yaml` or `regmap.yaml`, the price list no longer matches the design and `ran lint` says so. Measuring it again needs the ICS55 PDK, which public runners do not have. If you do not have it either, say so in the pull request.
+Target-dependent data lives in `price/<target>.yaml` (`PriceABI`); bus wrappers live in `dev_deps` rather than neutral leaf IP `deps`. Measuring PDK-specific area needs a target PDK package (e.g., `pdkics55`); if you modified hardware without re-measuring, note it in the PR.
 
 ## How IP is written here
 
-- **BSV or BH by the nature of the block.** Rules, state and scheduling are written in BSV. Pure combinational tables, folds over vectors, type-level work and pattern matching are written in BH. Both live in `hwsrc/`.
+- **Multi-HDL with native BSV/BH where it fits.** Rules, state and scheduling express cleanly in BSV; combinational tables, folds, type-level work and pattern matching in BH; upstream and polyglot blocks across SV, Verilog, Chisel, SpinalHDL, Amaranth, Veryl, Clash, VHDL, and CIRCT share uniform `PolyglotABI` / `ShouMu` boundaries.
 - **Write the check first and watch it fail where you expect.** A check that passes on its first run proves nothing until a mutation of the design makes it fail.
 - **Every rejection needs a check that only it can catch.** Two conditions that reject the same case hide each other: removing one changes nothing.
 - **Unknown keys are errors.** Nothing in a manifest is silently ignored.
@@ -32,4 +33,4 @@ Sign off and sign every commit (`git commit -s -S`). Titles follow `type(scope):
 
 ## Licences
 
-Tools, contracts and buses are Apache-2.0; IP implementations are Mulan PSL v2. Code under GPL or AGPL cannot be brought in, translated into Bluespec or otherwise; read it for ideas only.
+Dual/triple-licensed under MIT, Apache-2.0, or MulanPSL-2.0 unless noted otherwise in a specific repository. Code under GPL or AGPL cannot be brought into IP sources; read it for ideas only.

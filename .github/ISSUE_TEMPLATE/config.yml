@@ -2,8 +2,8 @@ blank_issues_enabled: true
 
 contact_links:
   - name: Specifications
-    url: https://github.com/Tape-Out/xrspec
+    url: https://github.com/OpenXiRang/xrspec
     about: What ip.yaml and regmap.yaml mean, the contract shapes and the maturity levels.
   - name: XiRang
-    url: https://github.com/Tape-Out/xirang
+    url: https://github.com/OpenXiRang/xirang
     about: The package manager that generates, tests and prices every IP. Problems with the tool itself belong there.

@@ -149,7 +149,7 @@ jobs:
         id: changed
         run: |
           if git rev-parse HEAD^ >/dev/null 2>&1; then
-            if git diff --name-only HEAD^ HEAD | grep -qE '^hwsrc/|^swsrc/|^htest/|^stest/|^regmap[.]yaml$|^ip[.]yaml$'; then
+            if git diff --name-only HEAD^ HEAD | grep -qE '^hwsrc/|^swsrc/|^htest/|^stest/|^regmap[.]yaml$|^ip[.]yaml$|^workspace[.]yaml$|^packages/.*/(hwsrc|swsrc|htest|stest)/|^packages/.*/(regmap|ip)[.]yaml$'; then
               echo "src=yes" >> "$GITHUB_OUTPUT"
             else
               echo "src=no" >> "$GITHUB_OUTPUT"
@@ -261,22 +261,50 @@ jobs:
       - name: 这个包怎么构建
         id: how
         run: |
-          D=$(python3 -c "
+          if [ -f "$GITHUB_WORKSPACE/workspace.yaml" ] && { [ -d "$GITHUB_WORKSPACE/packages" ] || [ ! -f "$GITHUB_WORKSPACE/ip.yaml" ]; }; then
+            echo "ws_mode=yes" >> "$GITHUB_OUTPUT"
+            echo "kind=workspace" >> "$GITHUB_OUTPUT"
+            echo "asic=no" >> "$GITHUB_OUTPUT"
+            python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import pathlib
+          from xirang_core.manifest import Pkg
+          ws = pathlib.Path("$GITHUB_WORKSPACE")
+          manifests = []
+          if (ws / "packages").is_dir():
+              manifests.extend(sorted((ws / "packages").glob("*/ip.yaml")))
+          manifests.extend(sorted(p for p in ws.glob("*/ip.yaml") if p.parent.name != "third_party"))
+          names, drivers = [], set()
+          seen_dirs = set()
+          for m in manifests:
+              d = m.parent.resolve()
+              if d in seen_dirs:
+                  continue
+              seen_dirs.add(d)
+              p = Pkg(d)
+              names.append(p.name)
+              drivers.update(v["driver"] for v in p.targets().values())
+          print("pkgs=" + " ".join(names))
+          print("drivers=" + " ".join(sorted(drivers)))
+          PY
+          else
+            echo "ws_mode=no" >> "$GITHUB_OUTPUT"
+            D=$(python3 -c "
           import pathlib
           from xirang_core.manifest import Pkg
           p = Pkg(pathlib.Path('$GITHUB_WORKSPACE'))
           print(' '.join(sorted({v['driver'] for v in p.targets().values()})))")
-          echo "drivers=$D" >> "$GITHUB_OUTPUT"
-          # 单值 kind 照旧按这个优先级，各步的 if 用它
-          for k in library assembly foreign flat regs bsv none; do
-            case " $D " in *" $k "*) echo "kind=$k" >> "$GITHUB_OUTPUT"; break;; esac
-          done
-          echo "目标：$D"
-          # 流片仓可以整颗是别人的黑盒、只套一层顶层：自己没有源码，kind 落到 none，但有 asic 段与整片测试
-          python3 -c "
+            echo "drivers=$D" >> "$GITHUB_OUTPUT"
+            # 单值 kind 照旧按这个优先级，各步的 if 用它
+            for k in library assembly foreign flat regs bsv none; do
+              case " $D " in *" $k "*) echo "kind=$k" >> "$GITHUB_OUTPUT"; break;; esac
+            done
+            echo "目标：$D"
+            # 流片仓可以整颗是别人的黑盒、只套一层顶层：自己没有源码，kind 落到 none，但有 asic 段与整片测试
+            python3 -c "
           import yaml
           d = yaml.safe_load(open('$GITHUB_WORKSPACE/ip.yaml')) or {}
           print('asic=' + ('yes' if d.get('asic') else 'no'))" >> "$GITHUB_OUTPUT"
+          fi
 
       # 黑盒那一路要的两样：iverilog 跑上游自己的测试台，pyslang 把展开之后的
       # 端口表拿回来核对声明。装不上 pyslang 只会少一道核对，不会假装核对过了
@@ -293,6 +321,15 @@ jobs:
         run: |
           mkdir -p /tmp/ws
           ln -s "$GITHUB_WORKSPACE" "/tmp/ws/$(basename "$GITHUB_REPOSITORY")"
+          if [ "${{ steps.how.outputs.ws_mode }}" = "yes" ]; then
+            for m in "$GITHUB_WORKSPACE"/packages/*/ip.yaml "$GITHUB_WORKSPACE"/*/ip.yaml; do
+              [ -f "$m" ] || continue
+              d=$(dirname "$m")
+              pkg=$(basename "$d")
+              [ "$pkg" = "third_party" ] && continue
+              [ -e "/tmp/ws/$pkg" ] || ln -s "$d" "/tmp/ws/$pkg"
+            done
+          fi
           # 依赖与实例用到的包逐层取到头：流片仓可以依赖另一颗流片仓，那一颗自己还有实例。
           # 黑盒的源码在它自己的子模块里，不连子模块一起取就展不开。
           # dep-refs 点了名的依赖取指定的分支，取不到就停；点了名却没人依赖的也停，免得写错了名字还照跑
@@ -311,17 +348,18 @@ jobs:
                   subprocess.run(["git", "clone", "--depth", "1", *(["--branch", refs[n]] if n in refs else []),
                                   "--recurse-submodules", "--shallow-submodules",
                                   repo_url, str(ws / n)], check=n in refs)
-              y = ws / n / "ip.yaml"
-              if y.exists():
-                  d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
-                  for dk, dv in (d.get("deps") or {}).items():
-                      if isinstance(dv, dict):
-                          real = dv.get("package", dk)
-                          todo.append((real, dv.get("git")))
-                      else:
-                          todo.append((dk, None))
-                  for i in d.get("instances") or []:
-                      todo.append((i["of"], None))
+              for yname in ("ip.yaml", "workspace.yaml"):
+                  y = ws / n / yname
+                  if y.exists():
+                      d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
+                      for dk, dv in (d.get("deps") or {}).items():
+                          if isinstance(dv, dict):
+                              real = dv.get("package", dk)
+                              todo.append((real, dv.get("git")))
+                          else:
+                              todo.append((dk, None))
+                      for i in d.get("instances") or []:
+                          todo.append((i["of"], None))
           if set(refs) - seen:
               raise SystemExit(f"dep-refs 里这几个没人依赖：{sorted(set(refs) - seen)}")
           EOF
@@ -345,7 +383,14 @@ jobs:
       - name: 清单与锁
         run: |
           cd /tmp/ws
-          python3 -m xirang.cli lint "$(basename "$GITHUB_REPOSITORY")"
+          if [ "${{ steps.how.outputs.kind }}" = "workspace" ]; then
+            for pkg in ${{ steps.how.outputs.pkgs }}; do
+              python3 -m xirang.cli lint "$pkg"
+            done
+          else
+            python3 -m xirang.cli lint "$(basename "$GITHUB_REPOSITORY")"
+          fi
+          (cd "$GITHUB_WORKSPACE" && python3 -m xirang.cli audit --format text >> "$GITHUB_STEP_SUMMARY") || true
 
       # 依赖的 hwsrc/ 也要进 bsc 的搜索路径，否则 import 找不到。
       # hwsrc/ 装的是硬件源码，目录名不绑语言；当前两种语法都在里面：.bsv 是 BSV，.bs 是 BH。
@@ -379,6 +424,22 @@ jobs:
             flat)
               python3 -m xirang.cli wrap "$N" -o /tmp/out
               TOP=$(ls /tmp/out/*Wrap.bsv) ;;
+            workspace)
+              P="/tmp/out:$(ls -d /tmp/ws/*/hwsrc 2>/dev/null | tr '\n' ':')+"
+              for pkg in ${{ steps.how.outputs.pkgs }}; do
+                pkg_dir="/tmp/ws/$pkg"
+                [ -d "$pkg_dir" ] || continue
+                if [ -f "$pkg_dir/regmap.yaml" ]; then
+                  python3 -m xirang.cli gen "$pkg" -o "/tmp/gen/$pkg"
+                  cp /tmp/gen/"$pkg"/hwsrc/*.bsv /tmp/out/ 2>/dev/null || true
+                fi
+                for f in "$pkg_dir"/hwsrc/*.bsv "$pkg_dir"/hwsrc/*.bs; do
+                  [ -e "$f" ] || continue
+                  bsc +RTS -K512m -RTS -u -bdir /tmp/b -info-dir /tmp/b -p "$P" "$f"
+                done
+              done
+              echo "域工作区类型检查完毕"
+              exit 0 ;;
             foreign)
               echo "黑盒：RTL 是别人的，我们不生成也不编译它；测试在下一步"
               exit 0 ;;
@@ -420,7 +481,21 @@ jobs:
           export PATH="$HOME/bsc-install/bin:$PATH"
           cd /tmp/ws
           N="$(basename "$GITHUB_REPOSITORY")"
-          if [ -n "${{ inputs.tasks }}" ]; then
+          if [ "${{ steps.how.outputs.kind }}" = "workspace" ]; then
+            for pkg in ${{ steps.how.outputs.pkgs }}; do
+              if [ -n "${{ inputs.tasks }}" ]; then
+                rc=0
+                for t in ${{ inputs.tasks }}; do
+                  python3 -m xirang.cli run "$pkg" "$t" -o "/tmp/mx/$pkg/$t" || rc=1
+                done
+                [ "$rc" -eq 0 ] || exit "$rc"
+              elif [ "${{ steps.changed.outputs.src }}" = "yes" ]; then
+                python3 -m xirang.cli test "$pkg" -o "/tmp/mx/$pkg"
+              else
+                python3 -m xirang.cli test "$pkg" -o "/tmp/mx/$pkg" --point Default
+              fi
+            done
+          elif [ -n "${{ inputs.tasks }}" ]; then
             # 一个任务红了照样跑完后面的，最后一起算
             rc=0
             for t in ${{ inputs.tasks }}; do
@@ -465,17 +540,23 @@ jobs:
           N="$(basename "$GITHUB_REPOSITORY")"
           S="$GITHUB_STEP_SUMMARY"
           say() { echo "### $1" >> "$S"; echo '```' >> "$S"; shift; "$@" >> "$S" 2>&1 || true; echo '```' >> "$S"; }
-          say "包" python3 -m xirang.cli show "$N"
-          if [ "${{ steps.how.outputs.kind }}" != "library" ]; then
-            say "依赖" python3 -m xirang.cli inspect "$N" --deps
-            say "引脚" python3 -m xirang.cli inspect "$N" --pins
-          fi
-          if [ "${{ steps.how.outputs.kind }}" = "flat" ] || [ "${{ steps.how.outputs.kind }}" = "assembly" ]; then
-            say "构建计划" python3 -m xirang.cli build "$N" --plan --no-synth
-          fi
-          # 价目表失效时，说清是哪一部分变了
-          if python3 -m xirang.cli diffsigs "$N" 2>/dev/null | grep -q "来自生成器\|源码动了"; then
-            say "价目表摘要" python3 -m xirang.cli diffsigs "$N"
+          if [ "${{ steps.how.outputs.kind }}" = "workspace" ]; then
+            for pkg in ${{ steps.how.outputs.pkgs }}; do
+              say "包 $pkg" python3 -m xirang.cli show "$pkg"
+            done
+          else
+            say "包" python3 -m xirang.cli show "$N"
+            if [ "${{ steps.how.outputs.kind }}" != "library" ]; then
+              say "依赖" python3 -m xirang.cli inspect "$N" --deps
+              say "引脚" python3 -m xirang.cli inspect "$N" --pins
+            fi
+            if [ "${{ steps.how.outputs.kind }}" = "flat" ] || [ "${{ steps.how.outputs.kind }}" = "assembly" ]; then
+              say "构建计划" python3 -m xirang.cli build "$N" --plan --no-synth
+            fi
+            # 价目表失效时，说清是哪一部分变了
+            if python3 -m xirang.cli diffsigs "$N" 2>/dev/null | grep -q "来自生成器\|源码动了"; then
+              say "价目表摘要" python3 -m xirang.cli diffsigs "$N"
+            fi
           fi
 
       # 只打日志：这个仓自己写了多少、什么语言。上游的子模块不算，结论也不受它影响
@@ -613,8 +694,8 @@ jobs:
           steps.synth.outputs.have != '' && steps.synth.outputs.have != '0' &&
           steps.synth.outputs.have != 'skip'
         run: |
-          git config user.name  "xirang-bot"
-          git config user.email "bot@tape-out.invalid"
+          git config user.name  "openxirang-bot"
+          git config user.email "bot@openxirang.invalid"
           git config commit.gpgsign false
           git fetch origin area:area 2>/dev/null || git checkout --orphan area
           git checkout area 2>/dev/null || true
