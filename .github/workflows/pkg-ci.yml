@@ -266,9 +266,9 @@ jobs:
             echo "kind=workspace" >> "$GITHUB_OUTPUT"
             echo "asic=no" >> "$GITHUB_OUTPUT"
             python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import pathlib
+          import os, pathlib
           from xirang_core.manifest import Pkg
-          ws = pathlib.Path("$GITHUB_WORKSPACE")
+          ws = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
           manifests = []
           if (ws / "packages").is_dir():
               manifests.extend(sorted((ws / "packages").glob("*/ip.yaml")))
@@ -337,6 +337,7 @@ jobs:
           import os, pathlib, subprocess, yaml
           ws = pathlib.Path("/tmp/ws")
           refs = dict(p.split("=", 1) for p in os.environ.get("DEP_REFS", "").split())
+          roots = {p.name for p in ws.iterdir()}
           seen, todo = set(), [(p.name, None) for p in ws.iterdir()]
           while todo:
               n, url = todo.pop()
@@ -352,12 +353,14 @@ jobs:
                   y = ws / n / yname
                   if y.exists():
                       d = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
-                      for dk, dv in (d.get("deps") or {}).items():
-                          if isinstance(dv, dict):
-                              real = dv.get("package", dk)
-                              todo.append((real, dv.get("git")))
-                          else:
-                              todo.append((dk, None))
+                      sections = ("deps", "dev_deps") if n in roots else ("deps",)
+                      for sec in sections:
+                          for dk, dv in (d.get(sec) or {}).items():
+                              if isinstance(dv, dict):
+                                  real = dv.get("package", dk)
+                                  todo.append((real, dv.get("git")))
+                              else:
+                                  todo.append((dk, None))
                       for i in d.get("instances") or []:
                           todo.append((i["of"], None))
           if set(refs) - seen:
