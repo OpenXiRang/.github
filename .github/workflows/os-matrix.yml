@@ -3,32 +3,82 @@ name: os-matrix
 on:
   workflow_call:
     inputs:
-      profile: { type: string, default: "opensbi,rustsbi,drivers,freertos,rtthread,difftest" }
-      cmd: { type: string, default: "" }
+      profile:
+        description: Verification preset or comma-separated suites from OpenXiRang/verify
+        type: string
+        default: "core_rv_m"
+      timeout_minutes:
+        description: Generous job wall-clock timeout (minutes) so slow CI I/O is never cut short
+        type: number
+        default: 120
+      idle_timeout_sec:
+        description: Stall/deadlock no-output watchdog (seconds)
+        type: number
+        default: 420
+      max_suite_sec:
+        description: Per-suite wall-clock cap (seconds)
+        type: number
+        default: 3600
+      nested_subs:
+        description: Optional submodule checkout mode ("none" skips submodules; empty fetches recursively)
+        type: string
+        default: "none"
+      cmd:
+        description: Optional native core/upstream verification command run under heartbeat watchdog
+        type: string
+        default: ""
 
 jobs:
   os:
     runs-on: ubuntu-26.04
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: ${{ inputs.nested_subs != 'none' }}
       - uses: actions/checkout@v7
         with:
           repository: OpenXiRang/verify
           path: _verify
-      - name: Install QEMU and RISC-V / Multi-Arch cross tools
+      - name: Install QEMU 10, Clang/LLD, and Multi-Arch Cross Toolchains
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-riscv qemu-system-arm qemu-system-mips qemu-system-x86 u-boot-qemu opensbi gcc-riscv64-linux-gnu libc6-dev-riscv64-cross gcc-riscv64-unknown-elf binutils-riscv64-linux-gnu binutils-riscv64-unknown-elf verilator gdb-multiarch python3-yaml cpio unzip
-      - name: Run OpenXiRang verification matrix
+          sudo apt-get install -y --no-install-recommends \
+            clang lld gcc verilator device-tree-compiler \
+            qemu-user qemu-system-riscv qemu-system-arm qemu-system-mips qemu-system-x86 qemu-system-misc \
+            u-boot-qemu opensbi \
+            gcc-riscv64-linux-gnu libc6-dev-riscv64-cross gcc-riscv64-unknown-elf \
+            binutils-riscv64-linux-gnu binutils-riscv64-unknown-elf \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+            gcc-loongarch64-linux-gnu libc6-dev-loong64-cross \
+            gdb-multiarch python3-yaml cpio unzip curl zstd xz-utils
+      - name: Mount current core repo under ~/xr/repos for live commit verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/xr/repos"
+          REPO_NAME="$(basename "$GITHUB_REPOSITORY")"
+          ln -sfn "$GITHUB_WORKSPACE" "$HOME/xr/repos/$REPO_NAME"
+          if echo "${{ inputs.profile }}" | grep -q "multiarch"; then
+            for r in aacore lacore mpcore xxcore; do
+              if [ ! -e "$HOME/xr/repos/$r" ]; then
+                git clone --depth=1 "https://github.com/OpenXiRang/$r.git" "$HOME/xr/repos/$r"
+              fi
+            done
+          fi
+      - name: Run OpenXiRang Core OS, ISA Compliance, and Extension/Coprocessor Matrix
         shell: bash
         run: |
           set -euo pipefail
           echo "Active profiles: ${{ inputs.profile }}"
-          python3 _verify/run_all.py --profiles "${{ inputs.profile }}"
+          echo "Watchdog: idle=${{ inputs.idle_timeout_sec }}s max_suite=${{ inputs.max_suite_sec }}s job=${{ inputs.timeout_minutes }}m"
+          python3 _verify/run_all.py \
+            --profiles "${{ inputs.profile }}" \
+            --idle-timeout "${{ inputs.idle_timeout_sec }}" \
+            --max-timeout "${{ inputs.max_suite_sec }}"
           if [ -n "${{ inputs.cmd }}" ]; then
-            ${{ inputs.cmd }}
+            python3 -c "import sys; sys.path.insert(0, '_verify'); from qemu_util import run_with_heartbeat; rc = run_with_heartbeat(['bash', '-lc', sys.argv[1]], idle_timeout=int(sys.argv[2]), max_timeout=int(sys.argv[3]), label='core-native'); raise SystemExit(rc)" \
+              "${{ inputs.cmd }}" "${{ inputs.idle_timeout_sec }}" "${{ inputs.max_suite_sec }}"
           fi
