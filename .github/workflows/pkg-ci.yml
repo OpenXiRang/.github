@@ -319,7 +319,7 @@ jobs:
         env:
           DEP_REFS: ${{ inputs.dep-refs }}
         run: |
-          mkdir -p /tmp/ws
+          mkdir -p /tmp/ws /tmp/ws_repos
           ln -s "$GITHUB_WORKSPACE" "/tmp/ws/$(basename "$GITHUB_REPOSITORY")"
           if [ "${{ steps.how.outputs.ws_mode }}" = "yes" ]; then
             for m in "$GITHUB_WORKSPACE"/packages/*/ip.yaml "$GITHUB_WORKSPACE"/*/ip.yaml; do
@@ -330,12 +330,13 @@ jobs:
               [ -e "/tmp/ws/$pkg" ] || ln -s "$d" "/tmp/ws/$pkg"
             done
           fi
-          # 依赖与实例用到的包逐层取到头：流片仓可以依赖另一颗流片仓，那一颗自己还有实例。
-          # 黑盒的源码在它自己的子模块里，不连子模块一起取就展不开。
-          # dep-refs 点了名的依赖取指定的分支，取不到就停；点了名却没人依赖的也停，免得写错了名字还照跑
+          git clone --depth 1 https://github.com/OpenXiRang/index /tmp/xr_index
           python3 - <<'EOF'
           import os, pathlib, subprocess, yaml
           ws = pathlib.Path("/tmp/ws")
+          repos_dir = pathlib.Path("/tmp/ws_repos")
+          idx_file = pathlib.Path("/tmp/xr_index/packages.yaml")
+          idx_map = ((yaml.safe_load(idx_file.read_text(encoding="utf-8")) or {}).get("packages") or {}) if idx_file.is_file() else {}
           refs = dict(p.split("=", 1) for p in os.environ.get("DEP_REFS", "").split())
           roots = {p.name for p in ws.iterdir()}
           seen, todo = set(), [(p.name, None) for p in ws.iterdir()]
@@ -345,10 +346,22 @@ jobs:
                   continue
               seen.add(n)
               if not (ws / n).exists():
-                  repo_url = url or f"https://github.com/OpenXiRang/{n}"
-                  subprocess.run(["git", "clone", "--depth", "1", *(["--branch", refs[n]] if n in refs else []),
-                                  "--recurse-submodules", "--shallow-submodules",
-                                  repo_url, str(ws / n)], check=n in refs)
+                  entry = idx_map.get(n) or {}
+                  repo_name = entry.get("repo", n) if url is None else n
+                  subdir = entry.get("subdir", ".") if url is None else "."
+                  repo_dir = repos_dir / repo_name
+                  if not repo_dir.exists():
+                      repo_url = url or f"https://github.com/OpenXiRang/{repo_name}"
+                      branch = refs.get(n) or refs.get(repo_name)
+                      subprocess.run(
+                          ["git", "clone", "--depth", "1", *(["--branch", branch] if branch else []),
+                           "--recurse-submodules", "--shallow-submodules", repo_url, str(repo_dir)],
+                          check=True,
+                      )
+                  target_dir = repo_dir if subdir in (".", "", None) else (repo_dir / subdir)
+                  if not target_dir.is_dir():
+                      raise SystemExit(f"index 映射目录不存在: {n} -> {target_dir}")
+                  os.symlink(target_dir, ws / n)
               for yname in ("ip.yaml", "workspace.yaml"):
                   y = ws / n / yname
                   if y.exists():

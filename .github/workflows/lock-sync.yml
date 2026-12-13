@@ -110,13 +110,13 @@ jobs:
             echo "stale=no" >> "$GITHUB_OUTPUT"
           fi
 
-      # 机器人不签名（没有 -S），也不碰主分支：推侧分支、开 PR，人 review 后再合。
-      - name: 锁变了就开 PR
+      # 机器人不签名（没有 -S），也不碰主分支：复用固定滚动分支更新 PR，杜绝重复开单。
+      - name: 锁变了就更新滚动 PR
         if: steps.relock.outputs.changed == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          br="bump/lock-$(date +%Y%m%d)-${{ github.run_number }}"
+          br="bot/lock-sync"
           printf '%s\n' \
             'chore: re-lock after a dependency moved.' \
             '' \
@@ -126,10 +126,15 @@ jobs:
             > /tmp/msg
           git config user.name openxirang-bot
           git config user.email bot@openxirang.invalid
-          git checkout -b "$br"
+          git checkout -B "$br"
           git commit -s -a -F /tmp/msg
-          git push -u origin "$br"
-          gh pr create --fill --base "${{ github.ref_name }}" --head "$br" || true
+          git push --force -u origin "HEAD:refs/heads/$br"
+          open_prs=$(gh pr list --head "$br" --state open --json number -q 'length')
+          if [ "$open_prs" = "0" ]; then
+            gh pr create --fill --base "${{ github.ref_name }}" --head "$br"
+          else
+            echo "Updated existing rolling PR on $br"
+          fi
       - name: 摘要失效就记一笔
         if: steps.lint.outputs.stale == 'yes'
         run: |

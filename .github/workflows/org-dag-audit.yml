@@ -1,0 +1,52 @@
+name: org-dag-audit
+
+on:
+  schedule:
+    - cron: "23 4 1,16 * *"
+  workflow_dispatch:
+    inputs:
+      xirang-ref:
+        description: xirang 分支或提交
+        type: string
+        default: main
+
+jobs:
+  audit:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: 装 xirang 与逻辑目录
+        run: |
+          python3 -m pip install --quiet pyyaml ruamel.yaml
+          git clone --depth 1 --branch "${{ inputs.xirang-ref || 'main' }}" \
+            https://github.com/OpenXiRang/xirang /tmp/xirang
+          git clone --depth 1 https://github.com/OpenXiRang/index /tmp/xr_index
+          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+
+      - name: 按 index 检出全部 v3 包并跑组织 DAG 门禁
+        run: |
+          mkdir -p /tmp/org_repos /tmp/org_ws
+          python3 - <<'EOF'
+          import os, pathlib, subprocess, yaml
+          idx = (yaml.safe_load(pathlib.Path("/tmp/xr_index/packages.yaml").read_text(encoding="utf-8")) or {}).get("packages") or {}
+          repos_dir = pathlib.Path("/tmp/org_repos")
+          ws_dir = pathlib.Path("/tmp/org_ws")
+          hw_strata = {"L1", "L2", "L3a", "L3b", "L4", "L5", "L6", "X-Target"}
+          for name, meta in sorted(idx.items()):
+              if meta.get("spec") != "2.0" or meta.get("stratum") not in hw_strata:
+                  continue
+              repo = meta["repo"]
+              subdir = meta.get("subdir", ".")
+              rdir = repos_dir / repo
+              if not rdir.exists():
+                  subprocess.run(["git", "clone", "--depth", "1", f"https://github.com/OpenXiRang/{repo}", str(rdir)], check=True)
+              target = rdir if subdir in (".", "", None) else (rdir / subdir)
+              if not (target / "ip.yaml").is_file():
+                  raise SystemExit(f"缺少 ip.yaml: {name} -> {target}")
+              os.symlink(target, ws_dir / name)
+          print(f"已挂载 {len(list(ws_dir.iterdir()))} 个 v3 硬件/目标包")
+          EOF
+          python3 -m xirang.cli -p /tmp/org_ws audit --org

@@ -134,12 +134,12 @@ jobs:
           fi
           python3 -m xirang.cli test "$N"
 
-      - name: 开 PR
+      - name: 更新滚动 PR
         if: steps.bump.outputs.changed == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          br="subs/bump-$(date +%Y%m)-${{ github.run_number }}"
+          br="bot/sub-sync"
           printf '%s\n' \
             'chore: follow the upstream submodules.' \
             '' \
@@ -148,7 +148,12 @@ jobs:
             > /tmp/msg
           git config user.name openxirang-bot
           git config user.email bot@openxirang.invalid
-          git checkout -b "$br"
+          git checkout -B "$br"
           git commit -s -a -F /tmp/msg
-          git push -u origin "$br"
-          gh pr create --fill --base "${{ github.ref_name }}" --head "$br" || true
+          git push --force -u origin "HEAD:refs/heads/$br"
+          open_prs=$(gh pr list --head "$br" --state open --json number -q 'length')
+          if [ "$open_prs" = "0" ]; then
+            gh pr create --fill --base "${{ github.ref_name }}" --head "$br"
+          else
+            echo "Updated existing rolling PR on $br"
+          fi
