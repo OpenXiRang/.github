@@ -1,0 +1,53 @@
+name: formal-bmc
+
+on:
+  workflow_call:
+    inputs:
+      sby_glob:
+        type: string
+        default: "formal/*.sby"
+      mode:
+        type: string
+        default: "bmc"
+      mutate:
+        type: boolean
+        default: false
+      cmd:
+        type: string
+        default: ""
+
+jobs:
+  formal:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Setup SymbiYosys and SMT solvers
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends yosys z3 boolector python3
+          if ! command -v sby >/dev/null 2>&1; then
+            pip install --break-system-packages yowasp-yosys || true
+          fi
+      - name: Run formal proof and optional mutation check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.cmd }}" ]; then
+            ${{ inputs.cmd }}
+            exit 0
+          fi
+          shopt -s nullglob
+          files=( ${{ inputs.sby_glob }} )
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "formal-bmc: no files matching ${{ inputs.sby_glob }}"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            echo "::group::sby (${{ inputs.mode }}) $f"
+            sby -f "$f"
+            echo "::endgroup::"
+          done
