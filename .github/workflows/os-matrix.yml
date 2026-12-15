@@ -7,6 +7,10 @@ on:
         description: Verification preset or comma-separated suites from OpenXiRang/verify
         type: string
         default: "core_rv_m"
+      shards:
+        description: Optional JSON array of profiles/suites to fan out in parallel (overrides profile when non-empty)
+        type: string
+        default: ""
       timeout_minutes:
         description: Generous job wall-clock timeout (minutes) so slow CI I/O is never cut short
         type: number
@@ -29,9 +33,28 @@ on:
         default: ""
 
 jobs:
+  prepare:
+    runs-on: ubuntu-26.04
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        shell: bash
+        run: |
+          if [ -n '${{ inputs.shards }}' ]; then
+            echo 'matrix=${{ inputs.shards }}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix=["${{ inputs.profile }}"]' >> "$GITHUB_OUTPUT"
+          fi
+
   os:
+    needs: prepare
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ inputs.timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,7 +84,7 @@ jobs:
           mkdir -p "$HOME/xr/repos"
           REPO_NAME="$(basename "$GITHUB_REPOSITORY")"
           ln -sfn "$GITHUB_WORKSPACE" "$HOME/xr/repos/$REPO_NAME"
-          if echo "${{ inputs.profile }}" | grep -q "multiarch"; then
+          if echo "${{ matrix.shard }}" | grep -q "multiarch"; then
             for r in aacore lacore mpcore xxcore; do
               if [ ! -e "$HOME/xr/repos/$r" ]; then
                 git clone --depth=1 "https://github.com/OpenXiRang/$r.git" "$HOME/xr/repos/$r"
@@ -72,10 +95,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "Active profiles: ${{ inputs.profile }}"
+          echo "Active profiles: ${{ matrix.shard }}"
           echo "Watchdog: idle=${{ inputs.idle_timeout_sec }}s max_suite=${{ inputs.max_suite_sec }}s job=${{ inputs.timeout_minutes }}m"
           python3 _verify/run_all.py \
-            --profiles "${{ inputs.profile }}" \
+            --profiles "${{ matrix.shard }}" \
             --idle-timeout "${{ inputs.idle_timeout_sec }}" \
             --max-timeout "${{ inputs.max_suite_sec }}"
           if [ -n "${{ inputs.cmd }}" ]; then
