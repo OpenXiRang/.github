@@ -14,6 +14,8 @@ on:
       cocotb: { type: boolean, default: false }
       yosys: { type: boolean, default: false }
       yosys_sta: { type: boolean, default: false }
+      oss_cad: { type: boolean, default: false }
+      oss_cad_tag: { type: string, default: "2026-12-15" }
       verible: { type: boolean, default: false }
       slang: { type: boolean, default: false }
       vsg: { type: boolean, default: false }
@@ -38,6 +40,22 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ inputs.python_version }}
+      - name: Cache oss-cad-suite
+        if: inputs.oss_cad
+        uses: actions/cache@v6
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-${{ inputs.oss_cad_tag }}
+      - name: Cache sbt and coursier
+        if: inputs.chisel || inputs.spinalhdl
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.sbt
+            ~/.cache/coursier
+            ~/.ivy2/cache
+          key: sbt-coursier-${{ runner.os }}-${{ hashFiles('**/build.sbt', '**/plugins.sbt') }}
+          restore-keys: sbt-coursier-${{ runner.os }}-
       - name: Install requested EDA and simulator tools
         shell: bash
         run: |
@@ -45,13 +63,25 @@ jobs:
           pkgs=(curl)
           if [ "${{ inputs.verilator }}" = "true" ]; then pkgs+=(verilator); fi
           if [ "${{ inputs.iverilog }}" = "true" ]; then pkgs+=(iverilog); fi
-          if [ "${{ inputs.ghdl }}" = "true" ]; then pkgs+=(ghdl); fi
-          if [ "${{ inputs.yosys }}" = "true" ]; then pkgs+=(yosys); fi
-          if [ "${{ inputs.yosys_sta }}" = "true" ]; then pkgs+=(yosys libunwind-dev liblzma-dev); fi
+          if [ "${{ inputs.ghdl }}" = "true" ] && [ "${{ inputs.oss_cad }}" != "true" ]; then pkgs+=(ghdl); fi
+          if [ "${{ inputs.yosys }}" = "true" ] && [ "${{ inputs.oss_cad }}" != "true" ]; then pkgs+=(yosys); fi
+          if [ "${{ inputs.yosys_sta }}" = "true" ]; then pkgs+=(yosys bzip2 libunwind-dev liblzma-dev); fi
           if [ "${{ inputs.chisel }}" = "true" ] || [ "${{ inputs.spinalhdl }}" = "true" ]; then pkgs+=(openjdk-21-jdk-headless); fi
           if [ "${{ inputs.coverage }}" = "true" ]; then pkgs+=(lcov); fi
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+
+          if [ "${{ inputs.oss_cad }}" = "true" ]; then
+            if [ ! -x /opt/oss-cad-suite/bin/sby ]; then
+              tag="${{ inputs.oss_cad_tag }}"
+              compact="${tag//-/}"
+              curl -fsSL -o /tmp/oss-cad-suite.tgz                 "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${tag}/oss-cad-suite-linux-x64-${compact}.tgz"
+              sudo mkdir -p /opt
+              sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+              rm -f /tmp/oss-cad-suite.tgz
+            fi
+            echo "/opt/oss-cad-suite/bin" >> "$GITHUB_PATH"
+          fi
 
           py_pkgs=()
           if [ "${{ inputs.cocotb }}" = "true" ]; then py_pkgs+=(cocotb==2.1.0 pytest); fi

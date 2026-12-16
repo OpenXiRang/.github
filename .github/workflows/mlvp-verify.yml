@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends verilator swig cmake build-essential python3-dev curl
+          sudo apt-get install -y --no-install-recommends verilator swig cmake build-essential python3-dev zlib1g-dev curl
           curl -fsSL -o /tmp/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl             https://github.com/XS-MLVP/picker/releases/download/v3.1.1/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
           python3 -m pip install --break-system-packages             /tmp/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl             pytoffee==0.3.1 toffee-test==0.3.1 pytest pyyaml
           if ! command -v picker >/dev/null 2>&1; then
