@@ -73,3 +73,9 @@ jobs:
     with:
       dep-refs: ${{ inputs.dep_refs }}
 ```
+`eda-sim.yml`, `formal-bmc.yml`, and `mlvp-verify.yml` cover the multi-HDL open-source EDA matrix:
+
+- `eda-sim.yml`: Verilator, Icarus, Verible (`v0.0-4318-g18044dc8`), `pyslang`, Yosys, `OSCPU/yosys-sta`, EBMC (`6.3`), cocotb (`2.1.0`), GHDL, NVC (`r1.23.1`), VSG (`3.36.0`), VUnit (`4.7.1`), Bluespec `bsc` (`2026.07.1`), Chisel/SpinalHDL (`sbt` + JDK 21), and TSV/tabular gates (`datalint`, `precis-cli`).
+- `formal-bmc.yml`: cached `YosysHQ/oss-cad-suite-build` (`yosys`, `sby`, `z3`, `boolector`, `btormc`, `ghdl-yosys-plugin`), plus optional `ebmc` and `pyslang`.
+- `mlvp-verify.yml`: Python 3.12 + `XS-MLVP/picker` (`v3.1.1`) + `pytoffee` (`0.3.1`) + `toffee-test` (`0.3.1`) + optional `UCAgent` (`2.4.5`) with functional coverage and JUnit XML artifacts.
+- Commercial EDA (`VCS`, `InFormal`) is opt-in only on self-hosted runners with customer licenses and is never simulated in public GitHub-hosted jobs.

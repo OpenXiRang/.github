@@ -12,6 +12,18 @@ on:
       mutate:
         type: boolean
         default: false
+      ebmc:
+        type: boolean
+        default: false
+      slang:
+        type: boolean
+        default: false
+      ghdl_formal:
+        type: boolean
+        default: false
+      oss_cad_tag:
+        type: string
+        default: "2026-12-15"
       cmd:
         type: string
         default: ""
@@ -23,14 +35,35 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Setup SymbiYosys and SMT solvers
+      - name: Cache oss-cad-suite
+        id: oss-cad-cache
+        uses: actions/cache@v5
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-${{ inputs.oss_cad_tag }}
+      - name: Setup SymbiYosys, SMT solvers, EBMC, and Slang
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends yosys z3 boolector python3
-          if ! command -v sby >/dev/null 2>&1; then
-            pip install --break-system-packages yowasp-yosys || true
+          if [ ! -x /opt/oss-cad-suite/bin/sby ]; then
+            tag="${{ inputs.oss_cad_tag }}"
+            compact="${tag//-/}"
+            curl -fsSL -o /tmp/oss-cad-suite.tgz               "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${tag}/oss-cad-suite-linux-x64-${compact}.tgz"
+            sudo mkdir -p /opt
+            sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+            rm -f /tmp/oss-cad-suite.tgz
+          fi
+          echo "/opt/oss-cad-suite/bin" >> "$GITHUB_PATH"
+          if [ "${{ inputs.ebmc }}" = "true" ]; then
+            curl -fsSL -o /tmp/ebmc.deb               https://github.com/diffblue/hw-cbmc/releases/download/ebmc-6.3/ebmc_6.3_amd64.deb
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends /tmp/ebmc.deb
+            rm -f /tmp/ebmc.deb
+          fi
+          if [ "${{ inputs.slang }}" = "true" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends python3-pip
+            python3 -m pip install --break-system-packages pyslang==12.2.0
           fi
       - name: Run formal proof and optional mutation check
         shell: bash
@@ -43,8 +76,8 @@ jobs:
           shopt -s nullglob
           files=( ${{ inputs.sby_glob }} )
           if [ "${#files[@]}" -eq 0 ]; then
-            echo "formal-bmc: no files matching ${{ inputs.sby_glob }}"
-            exit 0
+            echo "formal-bmc: no files matching ${{ inputs.sby_glob }}" >&2
+            exit 1
           fi
           for f in "${files[@]}"; do
             echo "::group::sby (${{ inputs.mode }}) $f"

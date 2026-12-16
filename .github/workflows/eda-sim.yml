@@ -10,9 +10,19 @@ on:
       nvc: { type: boolean, default: false }
       gsim: { type: boolean, default: false }
       chisel: { type: boolean, default: false }
+      spinalhdl: { type: boolean, default: false }
       cocotb: { type: boolean, default: false }
       yosys: { type: boolean, default: false }
       yosys_sta: { type: boolean, default: false }
+      verible: { type: boolean, default: false }
+      slang: { type: boolean, default: false }
+      vsg: { type: boolean, default: false }
+      vunit: { type: boolean, default: false }
+      ebmc: { type: boolean, default: false }
+      tsv_lint: { type: boolean, default: false }
+      coverage: { type: boolean, default: false }
+      junit_xml: { type: string, default: "" }
+      python_version: { type: string, default: "3.12" }
       ecc: { type: boolean, default: false }
       test_cmd: { type: string, default: "echo 'eda-sim ready'" }
 
@@ -23,28 +33,66 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Setup Python
+        if: inputs.cocotb || inputs.slang || inputs.vsg || inputs.vunit || inputs.tsv_lint
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python_version }}
       - name: Install requested EDA and simulator tools
         shell: bash
         run: |
           set -euo pipefail
-          pkgs=()
+          pkgs=(curl)
           if [ "${{ inputs.verilator }}" = "true" ]; then pkgs+=(verilator); fi
           if [ "${{ inputs.iverilog }}" = "true" ]; then pkgs+=(iverilog); fi
           if [ "${{ inputs.ghdl }}" = "true" ]; then pkgs+=(ghdl); fi
-          if [ "${{ inputs.yosys }}" = "true" ] || [ "${{ inputs.yosys_sta }}" = "true" ]; then pkgs+=(yosys); fi
-          if [ "${{ inputs.cocotb }}" = "true" ]; then pkgs+=(python3-pip); fi
-          if [ "${{ inputs.chisel }}" = "true" ]; then pkgs+=(openjdk-17-jdk-headless); fi
-          if [ "${#pkgs[@]}" -gt 0 ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+          if [ "${{ inputs.yosys }}" = "true" ]; then pkgs+=(yosys); fi
+          if [ "${{ inputs.yosys_sta }}" = "true" ]; then pkgs+=(yosys libunwind-dev liblzma-dev); fi
+          if [ "${{ inputs.chisel }}" = "true" ] || [ "${{ inputs.spinalhdl }}" = "true" ]; then pkgs+=(openjdk-21-jdk-headless); fi
+          if [ "${{ inputs.coverage }}" = "true" ]; then pkgs+=(lcov); fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+
+          py_pkgs=()
+          if [ "${{ inputs.cocotb }}" = "true" ]; then py_pkgs+=(cocotb==2.1.0 pytest); fi
+          if [ "${{ inputs.slang }}" = "true" ]; then py_pkgs+=(pyslang==12.2.0); fi
+          if [ "${{ inputs.vsg }}" = "true" ]; then py_pkgs+=(vsg==3.36.0); fi
+          if [ "${{ inputs.vunit }}" = "true" ]; then py_pkgs+=(vunit-hdl==4.7.1); fi
+          if [ "${{ inputs.tsv_lint }}" = "true" ]; then py_pkgs+=(datalint==0.1.0 precis-cli==0.1.12); fi
+          if [ "${#py_pkgs[@]}" -gt 0 ]; then
+            python3 -m pip install --break-system-packages "${py_pkgs[@]}"
           fi
-          if [ "${{ inputs.cocotb }}" = "true" ]; then
-            pip install --break-system-packages cocotb pytest
-          fi
+
           if [ "${{ inputs.nvc }}" = "true" ]; then
             curl -fsSL -o /tmp/nvc.deb https://github.com/nickg/nvc/releases/download/r1.23.1/nvc_1.23.1-1_amd64_ubuntu-26.04.deb
-            sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends /tmp/nvc.deb
+            rm -f /tmp/nvc.deb
+          fi
+          if [ "${{ inputs.verible }}" = "true" ]; then
+            curl -fsSL -o /tmp/verible.tar.gz               https://github.com/chipsalliance/verible/releases/download/v0.0-4318-g18044dc8/verible-v0.0-4318-g18044dc8-linux-static-x86_64.tar.gz
+            sudo mkdir -p /opt/verible
+            sudo tar -xzf /tmp/verible.tar.gz -C /opt/verible --strip-components=1
+            echo "/opt/verible/bin" >> "$GITHUB_PATH"
+            rm -f /tmp/verible.tar.gz
+          fi
+          if [ "${{ inputs.ebmc }}" = "true" ]; then
+            curl -fsSL -o /tmp/ebmc.deb               https://github.com/diffblue/hw-cbmc/releases/download/ebmc-6.3/ebmc_6.3_amd64.deb
+            sudo apt-get install -y --no-install-recommends /tmp/ebmc.deb
+            rm -f /tmp/ebmc.deb
+          fi
+          if [ "${{ inputs.bluesim }}" = "true" ]; then
+            curl -fsSL -o /tmp/bsc.tar.gz               https://github.com/B-Lang-org/bsc/releases/download/2026.07.1/bsc-2026.07.1-ubuntu-26.04.tar.gz
+            sudo mkdir -p /opt/bsc
+            sudo tar -xzf /tmp/bsc.tar.gz -C /opt/bsc --strip-components=1
+            echo "/opt/bsc/bin" >> "$GITHUB_PATH"
+            rm -f /tmp/bsc.tar.gz
+          fi
+          if [ "${{ inputs.chisel }}" = "true" ] || [ "${{ inputs.spinalhdl }}" = "true" ]; then
+            curl -fsSL -o /tmp/sbt.tgz               https://github.com/sbt/sbt/releases/download/v1.10.7/sbt-1.10.7.tgz
+            sudo mkdir -p /opt/sbt
+            sudo tar -xzf /tmp/sbt.tgz -C /opt/sbt --strip-components=1
+            echo "/opt/sbt/bin" >> "$GITHUB_PATH"
+            rm -f /tmp/sbt.tgz
           fi
           if [ "${{ inputs.gsim }}" = "true" ]; then
             echo "gsim optional toolchain check"
@@ -54,3 +102,10 @@ jobs:
         run: |
           set -euo pipefail
           ${{ inputs.test_cmd }}
+      - name: Upload EDA JUnit XML
+        if: always() && inputs.junit_xml != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: eda-junit-xml
+          path: ${{ inputs.junit_xml }}
+          if-no-files-found: warn
