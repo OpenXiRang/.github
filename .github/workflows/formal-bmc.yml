@@ -51,6 +51,7 @@ jobs:
             curl -fsSL -o /tmp/oss-cad-suite.tgz               "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${tag}/oss-cad-suite-linux-x64-${compact}.tgz"
             sudo mkdir -p /opt
             sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+            sudo chmod -R a+rX /opt/oss-cad-suite
             rm -f /tmp/oss-cad-suite.tgz
           fi
           echo "/opt/oss-cad-suite/bin" >> "$GITHUB_PATH"

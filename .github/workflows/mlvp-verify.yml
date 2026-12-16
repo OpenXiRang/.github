@@ -27,11 +27,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends verilator swig cmake build-essential python3-dev zlib1g-dev curl
           curl -fsSL -o /tmp/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl             https://github.com/XS-MLVP/picker/releases/download/v3.1.1/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-          python3 -m pip install --break-system-packages             /tmp/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl             pytoffee==0.3.1 toffee-test==0.3.1 pytest pyyaml
+          python3 -m pip install --break-system-packages             /tmp/uc_picker-3.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl             "uc-toffee[runner]==2.5.0" pytest pyyaml
           if ! command -v picker >/dev/null 2>&1; then
             curl -fsSL -o /tmp/picker.tar.gz               https://github.com/XS-MLVP/picker/releases/download/v3.1.1/picker-v3.1.1-linux-x86_64.tar.gz
             sudo mkdir -p /opt/picker
             sudo tar -xzf /tmp/picker.tar.gz -C /opt/picker --strip-components=1
+            sudo chmod -R a+rX /opt/picker
             echo "/opt/picker/bin" >> "$GITHUB_PATH"
             export PATH="/opt/picker/bin:$PATH"
           fi
@@ -39,7 +40,7 @@ jobs:
             python3 -m pip install --break-system-packages UCAgent==2.4.5
           fi
           picker --version
-          python3 -c "import toffee, toffee_test; print('toffee', toffee.__version__)"
+          python3 -c "import toffee; print('toffee', toffee.__version__)"
       - name: Run MLVP picker/toffee/UCAgent suite
         shell: bash
         run: |
@@ -48,9 +49,6 @@ jobs:
             ${{ inputs.cmd }}
           elif [ -d "${{ inputs.test_dir }}" ]; then
             args=(-q "${{ inputs.test_dir }}")
-            if [ "${{ inputs.funcov }}" = "true" ]; then
-              args+=(--toffee-report)
-            fi
             if [ -n "${{ inputs.junit_xml }}" ]; then
               args+=(--junitxml="${{ inputs.junit_xml }}")
             fi

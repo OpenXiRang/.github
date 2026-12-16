@@ -78,6 +78,7 @@ jobs:
               curl -fsSL -o /tmp/oss-cad-suite.tgz                 "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${tag}/oss-cad-suite-linux-x64-${compact}.tgz"
               sudo mkdir -p /opt
               sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+              sudo chmod -R a+rX /opt/oss-cad-suite
               rm -f /tmp/oss-cad-suite.tgz
             fi
             echo "/opt/oss-cad-suite/bin" >> "$GITHUB_PATH"
@@ -88,9 +89,12 @@ jobs:
           if [ "${{ inputs.slang }}" = "true" ]; then py_pkgs+=(pyslang==12.2.0); fi
           if [ "${{ inputs.vsg }}" = "true" ]; then py_pkgs+=(vsg==3.36.0); fi
           if [ "${{ inputs.vunit }}" = "true" ]; then py_pkgs+=(vunit-hdl==4.7.1); fi
-          if [ "${{ inputs.tsv_lint }}" = "true" ]; then py_pkgs+=(datalint==0.1.0 precis-cli==0.1.12); fi
+          if [ "${{ inputs.tsv_lint }}" = "true" ]; then py_pkgs+=(precis-cli==0.1.12 click jinja2 scipy); fi
           if [ "${#py_pkgs[@]}" -gt 0 ]; then
             python3 -m pip install --break-system-packages "${py_pkgs[@]}"
+          fi
+          if [ "${{ inputs.tsv_lint }}" = "true" ]; then
+            python3 -m pip install --break-system-packages --no-deps datalint==0.1.0
           fi
 
           if [ "${{ inputs.nvc }}" = "true" ]; then
@@ -102,6 +106,7 @@ jobs:
             curl -fsSL -o /tmp/verible.tar.gz               https://github.com/chipsalliance/verible/releases/download/v0.0-4318-g18044dc8/verible-v0.0-4318-g18044dc8-linux-static-x86_64.tar.gz
             sudo mkdir -p /opt/verible
             sudo tar -xzf /tmp/verible.tar.gz -C /opt/verible --strip-components=1
+            sudo chmod -R a+rX /opt/verible
             echo "/opt/verible/bin" >> "$GITHUB_PATH"
             rm -f /tmp/verible.tar.gz
           fi
@@ -114,6 +119,7 @@ jobs:
             curl -fsSL -o /tmp/bsc.tar.gz               https://github.com/B-Lang-org/bsc/releases/download/2026.07.1/bsc-2026.07.1-ubuntu-26.04.tar.gz
             sudo mkdir -p /opt/bsc
             sudo tar -xzf /tmp/bsc.tar.gz -C /opt/bsc --strip-components=1
+            sudo chmod -R a+rX /opt/bsc
             echo "/opt/bsc/bin" >> "$GITHUB_PATH"
             rm -f /tmp/bsc.tar.gz
           fi
@@ -121,6 +127,7 @@ jobs:
             curl -fsSL -o /tmp/sbt.tgz               https://github.com/sbt/sbt/releases/download/v1.10.7/sbt-1.10.7.tgz
             sudo mkdir -p /opt/sbt
             sudo tar -xzf /tmp/sbt.tgz -C /opt/sbt --strip-components=1
+            sudo chmod -R a+rX /opt/sbt
             echo "/opt/sbt/bin" >> "$GITHUB_PATH"
             rm -f /tmp/sbt.tgz
           fi
