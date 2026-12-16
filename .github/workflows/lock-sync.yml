@@ -9,7 +9,7 @@ name: lock-sync
 #     workflow_dispatch:
 #   jobs:
 #     bump:
-#       uses: OpenXiRang/.github/.github/workflows/bump.yml@main
+#       uses: OpenXiRang/.github/.github/workflows/lock-sync.yml@main
 #       permissions:
 #         contents: write
 #         pull-requests: write
@@ -19,7 +19,7 @@ name: lock-sync
 #   一、锁文件。装配把每个依赖的版本与生成物摘要钉在 xirang.lock 里。依赖发了新版、
 #       或者生成器改了输出，锁就旧了——而旧锁不会报错，只会让面积与对拍结果对着
 #       一份已经不存在的产物。
-#   二、价目表摘要。改了实现或改了生成器，面积就失效。这件事 ip.yml 只在推送时查，
+#   二、价目表摘要。改了实现或改了生成器，面积就失效。这件事 pkg-ci.yml 只在推送时查，
 #       而依赖仓的改动不会触发本仓的推送，所以要有一个按时间来的。
 #
 # **机器人不签名，也不碰主分支**：有改动就推到一条侧分支并开 PR，人 review 之后

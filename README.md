@@ -19,12 +19,9 @@
 <table>
 <tr><th align="center" valign="middle"><small>Path</small></th><th align="center" valign="middle"><small>Purpose</small></th></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/pkg-ci.yml</code></small></td><td align="center" valign="middle"><small>Reusable verification, lint, audit, and synthesis gate for IP and domain-workspace repos</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/pkg-deliver.yml</code></small></td><td align="center" valign="middle"><small>Delivery packager supporting both <code>rtl2gds</code> ASIC artifacts and zero-toolchain <code>standalone-ip</code> bundles</small></td></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/lock-sync.yml</code></small></td><td align="center" valign="middle"><small>Scheduled lockfile and dependency sweep workflow</small></td></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/sub-sync.yml</code></small></td><td align="center" valign="middle"><small>Scheduled submodule upstream bump and verification workflow</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/org-stats.yml</code></small></td><td align="center" valign="middle"><small>Organization-wide code metrics collector</small></td></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/asic-flow.yml</code></small></td><td align="center" valign="middle"><small>ASIC flow runner for OpenXiRang chip assemblies</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/asic-resume.yml</code></small></td><td align="center" valign="middle"><small>Checkpoint resume workflow for long ASIC runs</small></td></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/eda-sim.yml</code></small></td><td align="center" valign="middle"><small>Multi-simulator EDA verification workflow (Verilator, Icarus, GHDL, NVC, Cocotb, Yosys)</small></td></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/mlvp-verify.yml</code></small></td><td align="center" valign="middle"><small>MLVP / Toffee / UCAgent functional verification workflow</small></td></tr>
 <tr><td align="center" valign="middle"><small><code>.github/workflows/os-matrix.yml</code></small></td><td align="center" valign="middle"><small>QEMU 10 OS, RTOS, driver, and difftest verification matrix</small></td></tr>

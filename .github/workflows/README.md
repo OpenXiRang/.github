@@ -1,6 +1,6 @@
 # workflows
 
-`pkg-ci.yml` (also exposed via the `ip.yml` compatibility shim) is the organization-wide pipeline called by IP and domain-workspace repositories. A repository's own CI is six lines:
+`pkg-ci.yml` is the organization-wide pipeline called by IP and domain-workspace repositories. A repository's own CI is six lines:
 
 ```yaml
 name: ci
@@ -18,7 +18,6 @@ Canonical reusable workflows:
 - `asic-flow.yml` / `asic-resume.yml`: full RTL-to-GDS execution and checkpoint resumption.
 - `eda-sim.yml` / `mlvp-verify.yml` / `os-matrix.yml`: multi-EDA simulation, Python MLVP verification, and QEMU OS/RTOS difftest matrices.
 
-Legacy entrypoints (`ip.yml`, `asic.yml`, `resume.yml`, `deliver.yml`, `bump.yml`, `subs.yml`, `stats.yml`) remain available as compatibility shims.
 
 Gates run cheapest first: manifest and lock, then generation, then the bsc type check,
 then the schedule check. Only a change under `hwsrc/`, `ip.yaml` or `regmap.yaml` triggers
@@ -33,7 +32,7 @@ Areas are written by the bot to an `area` branch, unsigned. Every commit on a ma
 branch in this organisation is signed by a person; the bot never touches one. A human
 reviews what landed on `area` and moves the numbers across.
 
-`asic-flow.yml` (`asic.yml`) runs the backend of an ASIC design from RTL to layout with the same `ran asic`
+`asic-flow.yml` runs the backend of an ASIC design from RTL to layout with the same `ran asic`
 used on a workstation, and keeps the outputs as an artifact. It takes hours, so a repository
 calls it from a workflow that is only started by hand:
 
@@ -48,16 +47,16 @@ jobs:
 ECC, the synthesis tools and the ICS55 PDK come from the installer ECOS publishes; the `ecc`
 input selects its version.
 
-A hosted runner gives a job six hours. `resume.yml` picks up a backend run that hit that
+A hosted runner gives a job six hours. `asic-resume.yml` picks up a backend run that hit that
 limit: it takes the run's artifact and continues from the step that was not finished, or
 from the step named in `from`.
 
-A test that does not fit one job runs as a relay in `ip.yml`: `keep` leaves a directory of
+A test that does not fit one job runs as a relay in `pkg-ci.yml`: `keep` leaves a directory of
 the repository as an artifact, `restore` brings it back in a later job of the same run,
 `stage` and `from` name the legs, and `tasks` runs the listed tasks instead of the matrix.
 `to2610-soc` boots Linux on its netlist this way.
 
-`dep-refs`, in both `ip.yml` and `asic.yml`, takes dependencies from a branch instead of
+`dep-refs`, in both `pkg-ci.yml` and `asic-flow.yml`, takes dependencies from a branch instead of
 their default one, as `repo=branch` pairs. It is for a run started by hand: a chip is
 tested against a change in a dependency before that change is merged. Every job prints
 the commit it took of each dependency.

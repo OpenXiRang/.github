@@ -3,7 +3,7 @@ name: asic-resume
 # 后端一次六小时没走完的，接着跑：取上一次留下的整个输出目录，在另一台托管机上从没做完的那一步继续。
 # 布线后的时序分析对十三个工艺角逐个算，十来万单元的设计在 16 G 内存的机器上一个角就要十几分钟，
 # 加上前面的综合、布局、布线，一条流程放不进一台机器的六小时。超时的那一次构件照样留着，交给这一条。
-# 跑完留下的东西与 asic.yml 相同，另加一份 ecc-report.json（息壤从工作区里取的单元数、面积、时序与各步的状态）。
+# 跑完留下的东西与 asic-flow.yml 相同，另加一份 ecc-report.json（息壤从工作区里取的单元数、面积、时序与各步的状态）。
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         description: 哪个流片仓，如 to2610-router
         required: true
       run:
-        description: 没走完的那一次后端的 run id（asic.yml 或这一条的都行）
+        description: 没走完的那一次后端的 run id（asic-flow.yml 或这一条的都行）
         required: true
       where:
         description: 那一次在哪个仓里跑的；空着就是 repo。接着这一条上一次的，写 .github
