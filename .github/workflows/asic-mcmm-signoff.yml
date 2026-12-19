@@ -1,0 +1,48 @@
+name: asic-mcmm-signoff
+on:
+  schedule:
+    - cron: "25 3 1,16 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mcmm:
+    name: ${{ matrix.chip }}-${{ matrix.pdk }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: gpio, pdk: ihp-sg13g2, repo: pdkihp130, rel: pnr/gpio/receipt.yaml }
+          - { chip: sram_macro, pdk: ihp-sg13g2, repo: pdkihp130, rel: pnr/sram_macro/receipt.yaml }
+          - { chip: gpio, pdk: sky130hd, repo: pdksky130, rel: pnr/gpio/receipt.yaml }
+          - { chip: gpio, pdk: ics55, repo: pdkics55, rel: pnr/gpio/receipt.yaml }
+    steps:
+      - name: Checkout target PDK repository
+        uses: actions/checkout@v7
+        with:
+          repository: OpenXiRang/${{ matrix.repo }}
+          path: target
+
+      - name: Verify MCMM / DRC / PSM receipt gate (XR-VER-002)
+        env:
+          RCPT_PATH: target/${{ matrix.rel }}
+        run: |
+          python3 - <<'PY'
+          import os, yaml
+          p = os.environ["RCPT_PATH"]
+          d = yaml.safe_load(open(p))
+          if "klayout_drc_violations" in d:
+              assert d["klayout_drc_violations"] == 0, f"DRC != 0: {d['klayout_drc_violations']}"
+          if "psm_static_ir_drop" in d:
+              psm = d["psm_static_ir_drop"]
+              lim = float(psm.get("limit_pct", 5.0))
+              assert float(psm["vdd_pct"]) <= lim and float(psm["vss_pct"]) <= lim, psm
+          for k, v in d.get("sta_corners", {}).items():
+              if isinstance(v, dict):
+                  assert float(v.get("tns_ns", 0.0)) == 0.0, (k, v)
+          print(f"MCMM_SIGN_OFF_OK: {p}")
+          PY
