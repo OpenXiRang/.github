@@ -16,7 +16,7 @@
 
 ### Architecture
 
-**65** public repositories (**183** active packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and `ShouMu` (`smu`).
+**65** public repositories (**183** active packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and `shoumu` (`smu`).
 
 | Axis | Scope | Highlights |
 | :--: | :--: | :--: |
