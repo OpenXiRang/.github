@@ -17,6 +17,7 @@ Canonical reusable workflows:
 - `lock-sync.yml` / `sub-sync.yml` / `org-stats.yml`: scheduled lockfile sweeps, submodule bumps, and org metrics.
 - `asic-flow.yml` / `asic-resume.yml`: full RTL-to-GDS execution and checkpoint resumption.
 - `eda-sim.yml` / `mlvp-verify.yml` / `os-matrix.yml`: multi-EDA simulation, Python MLVP verification, and QEMU OS/RTOS difftest matrices.
+- `ai-e2e.yml`: reusable Playwright + Midscene.js black-box user-perspective E2E runner using `DEEPSEEK_API_KEY` (read-only cache replay on fork PRs).
 
 
 Gates run cheapest first: manifest and lock, then generation, then the bsc type check,
@@ -79,3 +80,14 @@ jobs:
 - `formal-bmc.yml`: cached `YosysHQ/oss-cad-suite-build` (`yosys`, `sby`, `z3`, `boolector`, `btormc`, `ghdl-yosys-plugin`), plus optional `ebmc` and `pyslang`.
 - `mlvp-verify.yml`: Python 3.12 + `XS-MLVP/picker` (`v3.1.1`) + `uc-toffee[runner]` (`2.5.0`) + optional `UCAgent` (`2.4.5`) with functional coverage and JUnit XML artifacts.
 - Commercial EDA (`VCS`, `InFormal`) is opt-in only on self-hosted runners with customer licenses and is never simulated in public GitHub-hosted jobs.
+
+`ai-e2e.yml` runs Midscene.js + Playwright black-box user E2E tests against interactive CLIs, exported HTML workbenches, or live HTTP services using the org-level `DEEPSEEK_API_KEY` secret:
+
+```yaml
+jobs:
+  e2e:
+    uses: OpenXiRang/.github/.github/workflows/ai-e2e.yml@main
+    secrets: inherit
+    with:
+      working-directory: e2e
+```

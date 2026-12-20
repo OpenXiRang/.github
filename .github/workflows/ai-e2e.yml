@@ -1,0 +1,64 @@
+name: ai-e2e
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory containing package.json and Playwright specs
+        type: string
+        default: e2e
+      setup-cmd:
+        description: Optional shell command to prepare the CLI or target server
+        type: string
+        default: ""
+      model-name:
+        description: Multimodal model ID for Midscene
+        type: string
+        default: deepseek-flash
+      timeout-minutes:
+        description: Maximum job wall-clock minutes
+        type: number
+        default: 20
+    secrets:
+      DEEPSEEK_API_KEY:
+        description: Organization DeepSeek API key for live AI E2E runs
+        required: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Prepare target under test
+        if: inputs.setup-cmd != ''
+        shell: bash
+        run: ${{ inputs.setup-cmd }}
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: xr-pw-chromium-v1-${{ runner.os }}-${{ hashFiles(format('{0}/package.json', inputs.working-directory)) }}
+
+      - name: Install Playwright and Midscene
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          npm install --no-audit --no-fund --no-package-lock
+          npx playwright install --with-deps chromium
+
+      - name: Run black-box AI E2E suite
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          MIDSCENE_MODEL_BASE_URL: https://api.deepseek.com/v1
+          MIDSCENE_MODEL_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          MIDSCENE_MODEL_NAME: ${{ inputs.model-name }}
+          MIDSCENE_MODEL_FAMILY: deepseek
+        run: npx playwright test
