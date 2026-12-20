@@ -3,7 +3,7 @@
 <h1>OpenXiRang</h1>
 
 <p>
-  <a href="https://pypi.org/project/xirang/"><img alt="xirang" src="https://img.shields.io/badge/xirang-0.5.1-2E3440?style=flat-square"></a>
+  <a href="https://pypi.org/project/xirang/"><img alt="xirang" src="https://img.shields.io/badge/xirang-0.6.0-2E3440?style=flat-square"></a>
   <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/xrspec-v2.0.0-4C6A92?style=flat-square"></a>
   <a href="https://openxirang.github.io"><img alt="catalog" src="https://img.shields.io/badge/catalog-openxirang.github.io-5E81AC?style=flat-square"></a>
 </p>
@@ -16,14 +16,14 @@
 
 ### Architecture
 
-**65** public repositories (**182** active packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and `ShouMu` (`smu`).
+**65** public repositories (**223** indexed packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and `ShouMu` (`smu`).
 
 | Axis | Scope | Highlights |
 | :--: | :--: | :--: |
 | `Vertical-HW` | `L0a–L6` (56 repos) | `xrabi` (`B1–B11`) · 4 `L2` primitives · 10 `L3` buses/NoC · 12 `L4` domains · 24 cores · `xrsubsys` · `examples` |
 | `X-Target` | 5 providers | `pdkics55` · `pdksky130` · `pdkihp130` (`119/119` OpenSTA + DRC/LVS) · `fpgatarget` (`120` ECP5) · `simbehav` (`136`) |
-| `X-Ops` | 3 repos | [`.github`](https://github.com/OpenXiRang/.github) (14 workflows) · [`index`](https://github.com/OpenXiRang/index) (182 packages) · [`openxirang.github.io`](https://openxirang.github.io) |
-| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | OS/RTOS/GUI matrices · 5-arch ISA &amp; difftest · `ShouMu` 16-backend SDK · `71/71` formal · AI black-box E2E |
+| `X-Ops` | 3 repos | [`.github`](https://github.com/OpenXiRang/.github) (14 workflows) · [`index`](https://github.com/OpenXiRang/index) (223 packages) · [`openxirang.github.io`](https://openxirang.github.io) |
+| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | OS/RTOS/GUI matrices · 5-ISA Spike/QEMU 10.2.1 difftest · `soc_flagship` · `ShouMu` 16-backend SDK · `71/71` formal · AI black-box E2E |
 
 ### Quick Start
 
