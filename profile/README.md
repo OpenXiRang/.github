@@ -2,25 +2,46 @@
 
 <h1>OpenXiRang</h1>
 
-<a href="https://github.com/OpenXiRang/xirang"><img alt="xirang" src="https://img.shields.io/badge/xirang-v3-2E3440?style=flat-square"></a>
-<a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec-v2.0.0-4C6A92?style=flat-square"></a>
-<a href="https://openxirang.github.io"><img alt="site" src="https://img.shields.io/badge/catalog-openxirang.github.io-5E81AC?style=flat-square"></a>
-<sub>Pick · Wire · Chip — modular open-source hardware across 11 HDLs/HCLs.</sub>
+<p>
+  <a href="https://pypi.org/project/xirang/"><img alt="xirang" src="https://img.shields.io/badge/xirang-0.5.1-2E3440?style=flat-square"></a>
+  <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/xrspec-v2.0.0-4C6A92?style=flat-square"></a>
+  <a href="https://openxirang.github.io"><img alt="catalog" src="https://img.shields.io/badge/catalog-openxirang.github.io-5E81AC?style=flat-square"></a>
+</p>
+
+<p><sub>Pick · Wire · Chip — contract-driven open hardware across 11 HDLs &amp; HCLs.</sub></p>
 
 </div>
 
-<hr>
+---
 
-<h3>Architecture</h3>
+### Architecture
 
-OpenXiRang organizes **65** canonical repositories across four orthogonal axes (`Vertical-HW` `L0a`–`L6`, `X-Target`, `X-Ops`, `X-Verify`) governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`0.4.0`).
+**65** public repositories (**182** active packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and `ShouMu` (`smu`).
 
-<div align="center">
-<table>
-<tr><th align="center" valign="middle"><small><small>Axis</small></small></th><th align="center" valign="middle"><small><small>Scope</small></small></th><th align="center" valign="middle"><small><small>Highlights</small></small></th></tr>
-<tr><td align="center" valign="middle"><small><small><code>Vertical-HW</code></small></small></td><td align="center" valign="middle"><small><small><code>L0a</code>–<code>L6</code> (56 repos)</small></small></td><td align="center" valign="middle"><small><small><code>xrabi</code> · 4 <code>L2</code> primitives · 10 <code>L3</code> buses/NoC · 12 <code>L4</code> domains · 24 cores · <code>xrsubsys</code> · 23 <code>examples</code></small></small></td></tr>
-<tr><td align="center" valign="middle"><small><small><code>X-Target</code></small></small></td><td align="center" valign="middle"><small><small>5 target providers</small></small></td><td align="center" valign="middle"><small><small><code>pdkics55</code> (109/109 OpenSTA + <code>ecc</code> + <code>gpio</code>/<code>rvcore</code> DRC/LVS/13-corner STA GDSII) · <code>pdksky130</code> (109, 109 OpenSTA + 4 GDSII + KLayout DRC/LVS) · <code>pdkihp130</code> (109, 109 OpenSTA + 6 GDSII incl. <code>soc-mcu</code> &amp; <code>RM_IHPSG13_1P_256x64</code> SRAM macro) · <code>fpgatarget</code> (110 ECP5) · <code>simbehav</code> (126)</small></small></td></tr>
-<tr><td align="center" valign="middle"><small><small><code>X-Ops</code></small></small></td><td align="center" valign="middle"><small><small>3 ops repos</small></small></td><td align="center" valign="middle"><small><small><code>.github</code> (11 workflows) · <code>index</code> · <code>OpenXiRang.github.io</code></small></small></td></tr>
-<tr><td align="center" valign="middle"><small><small><code>X-Verify</code></small></small></td><td align="center" valign="middle"><small><small><code>verify</code></small></small></td><td align="center" valign="middle"><small><small>Linux 6.12.9, OpenSBI/RustSBI &amp; U-Boot 2025.10 RTL (<code>cva6</code>), SBI+Sv32 (<code>rvcore</code>), FreeRTOS RTL (<code>rvcore</code>/<code>ibex</code>/<code>cv32e40p</code>/<code>cva6</code>/<code>hazard3</code>/<code>kianv</code>), JTAG/OpenOCD/GDB (<code>rvdbg</code>/<code>hazard3</code>), <code>pyte</code> TUI, X11/Wayland/Tk/Qt6/WebKitGTK, Oniro OpenHarmony 7.0 &amp; Android 15 KVM, ReactOS/Win2025/Win11-ARM/macOS-26, 5-arch ISA, difftest, <code>ShouMu</code> 16-backend SDK (<code>--with-tests</code> + all 11 systems-language backends on <code>soc-mcu</code> Bluesim) &amp; 101 real-RTL BMC (97/97 L4 IPs) + 102 unbounded <code>sby mode prove</code> suites + <code>eda-mlvp-ci</code> (8/8 EDA/MLVP/TSV) (113 formal · 52 simulated · 1 planned)</small></small></td></tr>
-</table>
-</div>
+| Axis | Scope | Highlights |
+| :--: | :--: | :--: |
+| `Vertical-HW` | `L0a–L6` (56 repos) | `xrabi` (`B1–B11`) · 4 `L2` primitives · 10 `L3` buses/NoC · 12 `L4` domains · 24 cores · `xrsubsys` · `examples` |
+| `X-Target` | 5 providers | `pdkics55` · `pdksky130` · `pdkihp130` (`119/119` OpenSTA + DRC/LVS) · `fpgatarget` (`120` ECP5) · `simbehav` (`136`) |
+| `X-Ops` | 3 repos | [`.github`](https://github.com/OpenXiRang/.github) (14 workflows) · [`index`](https://github.com/OpenXiRang/index) (182 packages) · [`openxirang.github.io`](https://openxirang.github.io) |
+| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | OS/RTOS/GUI matrices · 5-arch ISA &amp; difftest · `ShouMu` 16-backend SDK · `71/71` formal · AI black-box E2E |
+
+### Quick Start
+
+```console
+$ uv tool install xirang                  # install ran, smu, and xirang-lsp
+$ ran new mytimer -t ip/regmap            # scaffold a contract-compliant IP
+$ ran solve soc-mcu                       # check CDC, sched cuts, and target fit
+$ ran tui soc-mcu --html budget.html      # export 4-target area/power workbench
+$ smu export soc-mcu --all --with-tests   # emit 16-backend SDK and test stubs
+```
+
+---
+
+<p align="center">
+  <a href="https://github.com/OpenXiRang/index">Index</a> ·
+  <a href="https://github.com/OpenXiRang/xrspec">Spec</a> ·
+  <a href="https://github.com/OpenXiRang/xirang">XiRang</a> ·
+  <a href="https://github.com/OpenXiRang/examples">Examples</a> ·
+  <a href="https://github.com/OpenXiRang/verify">Verify</a> ·
+  <sub>MIT OR Apache-2.0 OR MulanPSL-2.0</sub>
+</p>

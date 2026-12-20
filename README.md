@@ -2,37 +2,41 @@
 
 <h1>.github</h1>
 
-<a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec-v2.0.0-4C6A92?style=flat-square"></a>
-<a href="LICENSE-MIT"><img alt="MIT" src="https://img.shields.io/badge/MIT-5E81AC?style=flat-square"></a>
-<a href="LICENSE-APACHE"><img alt="Apache-2.0" src="https://img.shields.io/badge/Apache--2.0-6D8CB5?style=flat-square"></a>
-<a href="LICENSE-MULAN"><img alt="MulanPSL-2.0" src="https://img.shields.io/badge/MulanPSL--2.0-8FC6D6?style=flat-square"></a>
+<p>
+  <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/xrspec-v2.0.0-4C6A92?style=flat-square"></a>
+  <a href="LICENSE-MIT"><img alt="MIT" src="https://img.shields.io/badge/MIT-5E81AC?style=flat-square"></a>
+  <a href="LICENSE-APACHE"><img alt="Apache-2.0" src="https://img.shields.io/badge/Apache--2.0-6D8CB5?style=flat-square"></a>
+  <a href="LICENSE-MULAN"><img alt="MulanPSL-2.0" src="https://img.shields.io/badge/MulanPSL--2.0-8FC6D6?style=flat-square"></a>
+</p>
 
-<sub>Organization-wide CI workflows, templates, and community health files for OpenXiRang.</sub>
+<p><sub>Organization-wide reusable CI workflows, templates, and community health files.</sub></p>
 
 </div>
 
-<hr>
+---
 
-<h3>Contents</h3>
+### Workflows
 
-<div align="center">
-<table>
-<tr><th align="center" valign="middle"><small>Path</small></th><th align="center" valign="middle"><small>Purpose</small></th></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/pkg-ci.yml</code></small></td><td align="center" valign="middle"><small>Reusable verification, lint, audit, and synthesis gate for IP and domain-workspace repos</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/lock-sync.yml</code></small></td><td align="center" valign="middle"><small>Scheduled lockfile and dependency sweep workflow</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/sub-sync.yml</code></small></td><td align="center" valign="middle"><small>Scheduled submodule upstream bump and verification workflow</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/asic-flow.yml</code></small></td><td align="center" valign="middle"><small>ASIC flow runner for OpenXiRang chip assemblies</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/eda-sim.yml</code></small></td><td align="center" valign="middle"><small>Multi-simulator EDA verification workflow (Verilator, Icarus, GHDL, NVC, Cocotb, Yosys)</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/mlvp-verify.yml</code></small></td><td align="center" valign="middle"><small>MLVP / Toffee / UCAgent functional verification workflow</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/os-matrix.yml</code></small></td><td align="center" valign="middle"><small>QEMU 10 OS, RTOS, driver, and difftest verification matrix</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>.github/workflows/{ip,asic,resume,deliver,bump,subs,stats}.yml</code></small></td><td align="center" valign="middle"><small>Compatibility shims forwarding legacy entrypoints to canonical workflows</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>profile/README.md</code></small></td><td align="center" valign="middle"><small>Organization landing page</small></td></tr>
-<tr><td align="center" valign="middle"><small><code>CONTRIBUTING.md</code></small></td><td align="center" valign="middle"><small>Contributor setup and PR checklist</small></td></tr>
-</table>
-</div>
+| Workflow | Purpose |
+| :--: | :--: |
+| `pkg-ci.yml` | Lint, audit, synthesis, and matrix gate for IP and domain repos |
+| `pkg-deliver.yml` | Packaging for RTL-to-GDS and standalone IP deliveries |
+| `asic-flow.yml` · `asic-resume.yml` | Full ASIC RTL-to-GDS flow and checkpoint resume |
+| `asic-mcmm-signoff.yml` | Semimonthly multi-PDK MCMM, DRC, and static IR-drop gate |
+| `eda-sim.yml` · `formal-bmc.yml` | Multi-EDA simulation and SymbiYosys BMC/proof workflows |
+| `mlvp-verify.yml` · `os-matrix.yml` | MLVP/Toffee/UCAgent verification and QEMU OS/RTOS matrices |
+| `ai-e2e.yml` | Reusable Playwright + Midscene.js black-box user E2E runner |
+| `lock-sync.yml` · `sub-sync.yml` | Scheduled lockfile and submodule refresh workflows |
+| `org-dag-audit.yml` · `org-stats.yml` | Cross-repo DAG audit and organization metrics |
 
-<hr>
+### Other Files
 
-<h3>License</h3>
+| Path | Purpose |
+| :--: | :--: |
+| `profile/README.md` | Organization landing page |
+| `CONTRIBUTING.md` · `SECURITY.md` | Contributor guide and security policy |
+| `.github/ISSUE_TEMPLATE/` | Bug, spec mismatch, and feature templates |
 
-Dual/triple-licensed under [MIT](LICENSE-MIT), [Apache-2.0](LICENSE-APACHE), or [MulanPSL-2.0](LICENSE-MULAN).
+### License
+
+Licensed under [MIT](LICENSE-MIT), [Apache-2.0](LICENSE-APACHE), or [MulanPSL-2.0](LICENSE-MULAN).
