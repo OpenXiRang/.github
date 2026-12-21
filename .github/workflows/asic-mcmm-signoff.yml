@@ -23,6 +23,9 @@ jobs:
           - { chip: soc_mcu_mpw, pdk: sky130hd, repo: pdksky130, rel: designs/soc_mcu/signoff_receipt.yaml }
           - { chip: soc_mcu_mpw, pdk: ihp-sg13g2, repo: pdkihp130, rel: designs/soc_mcu/signoff_receipt.yaml }
           - { chip: soc_mcu_mpw, pdk: ics55, repo: pdkics55, rel: designs/soc_mcu/signoff_receipt.yaml }
+          - { chip: soc_thesis_mpw, pdk: sky130hd, repo: pdksky130, rel: designs/soc_thesis/signoff_receipt.yaml }
+          - { chip: soc_thesis_mpw, pdk: ihp-sg13g2, repo: pdkihp130, rel: designs/soc_thesis/signoff_receipt.yaml }
+          - { chip: soc_thesis_mpw, pdk: ics55, repo: pdkics55, rel: designs/soc_thesis/signoff_receipt.yaml }
     steps:
       - name: Checkout target PDK repository
         uses: actions/checkout@v7
