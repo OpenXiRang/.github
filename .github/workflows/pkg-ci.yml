@@ -590,16 +590,7 @@ jobs:
             echo "tokei 没装上，这一步只是统计，跳过"
           fi
 
-      # 面积在公共 runner 上量不了：ICS55 的 PDK 要登录 ECOS Factory 才取得到，
-      # 而它既不能进公共仓也不该进缓存。所以这一步**先看有没有 PDK，没有就明说跳过**。
-      #
-      # 原来的写法是「装 ecc -> 综合 -> `|| true` -> 复制 `2>/dev/null || true`」，
-      # 于是 `pdk.root is not a directory: /home/heke/...` 这个必然失败被完整吞掉，
-      # area 分支每次照样提交一个只有时间戳的空目录，流水线照样绿。
-      # **上线至今一个面积数据都没产出过，而没有任何人看得出来。**
-      #
-      # 正确性现在由另一条门禁担：`xirang lint` 会在源码变了而价目表没重测时报错，
-      # 那条不需要 PDK。面积由本机 `xirang recal --apply` 测。
+      # Skip ecc area calibration on public runners without private PDK.
       - name: Verilator lint
         if: >-
           (steps.how.outputs.kind == 'flat' || steps.how.outputs.kind == 'assembly') &&
