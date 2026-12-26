@@ -8,7 +8,7 @@ on:
         default: "formal/*.sby"
       mode:
         type: string
-        default: "bmc"
+        default: "prove"
       mutate:
         type: boolean
         default: false
@@ -31,6 +31,7 @@ on:
 jobs:
   formal:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,6 +82,10 @@ jobs:
             exit 1
           fi
           for f in "${files[@]}"; do
+            if [ "${{ inputs.mode }}" = "prove" ] && ! grep -Eq '^[[:space:]]*mode[[:space:]]+prove\b' "$f"; then
+              echo "formal-bmc: $f must use unbounded mode prove" >&2
+              exit 1
+            fi
             echo "::group::sby (${{ inputs.mode }}) $f"
             sby -f "$f"
             echo "::endgroup::"

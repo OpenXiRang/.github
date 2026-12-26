@@ -7,6 +7,7 @@ permissions:
 jobs:
   count:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
       # apt 源里没有 tokei；v12.1.2 是最后一版发了 Linux 二进制的
       - name: tokei

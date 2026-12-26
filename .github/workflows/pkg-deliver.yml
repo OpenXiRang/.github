@@ -37,6 +37,7 @@ jobs:
   deliver:
     if: inputs.mode != 'standalone-ip'
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - name: 取整包并解开
         env:
@@ -89,6 +90,7 @@ jobs:
   standalone-ip:
     if: inputs.mode == 'standalone-ip'
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:

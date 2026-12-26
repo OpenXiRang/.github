@@ -35,6 +35,7 @@ on:
 jobs:
   prepare:
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
     steps:

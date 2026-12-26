@@ -110,6 +110,7 @@ jobs:
     # spec 分支只放规范原件溯源、area 分支只放面积数据，都没有 ip.yaml；各仓 ci.yml 不限分支，在这里拦
     if: github.ref_name != 'spec' && github.ref_name != 'area'
     runs-on: ${{ inputs.os }}
+    timeout-minutes: 90
     steps:
       # Ubuntu 26.04 的 /tmp 是内存里的 tmpfs，按用户有配额：后端的输出有几个 G，写到一半报 Disk quota exceeded，
       # 占的还是内存。各步都往 /tmp 下写，所以作业一开始把它换到 /mnt 那块盘上
