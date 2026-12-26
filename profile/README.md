@@ -16,14 +16,14 @@
 
 ### Architecture
 
-**66** public repositories (**184** active packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and [`shoumu`](https://github.com/OpenXiRang/shoumu) (`smu`).
+**66** public repositories (**187** active packages, **0** `planned` stubs) organized across four orthogonal axes, governed by [`xrspec`](https://github.com/OpenXiRang/xrspec) v2.0 and built with [`xirang`](https://github.com/OpenXiRang/xirang) (`ran`) and [`shoumu`](https://github.com/OpenXiRang/shoumu) (`smu`).
 
 | Axis | Scope | Highlights |
 | :--: | :--: | :--: |
 | `Vertical-HW` | `L0a–L6` (57 repos) | `xrabi` (`B1–B11`) · 4 `L2` primitives · 10 `L3` buses/NoC · 12 `L4` domains · 24 cores · `xrsubsys` · `examples` |
-| `X-Target` | 5 providers | `pdkics55` · `pdksky130` · `pdkihp130` (`119/119` OpenSTA + DRC/LVS) · `fpgatarget` (`120` ECP5) · `simbehav` (`136`) |
-| `X-Ops` | 3 repos | [`.github`](https://github.com/OpenXiRang/.github) (14 workflows) · [`index`](https://github.com/OpenXiRang/index) (224 packages) · [`openxirang.github.io`](https://openxirang.github.io) |
-| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | OS/RTOS/GUI matrices · 5-ISA Spike/QEMU 10.2.1 difftest · `soc_flagship` · `ShouMu` 16-backend SDK · `71/71` formal · AI black-box E2E |
+| `X-Target` | 5 providers | `pdkics55` · `pdksky130` · `pdkihp130` (`120/120` OpenSTA + DRC/LVS) · `fpgatarget` (`120` ECP5) · `simbehav` (`136`) |
+| `X-Ops` | 3 repos | [`.github`](https://github.com/OpenXiRang/.github) (14 workflows) · [`index`](https://github.com/OpenXiRang/index) (187 active packages) · [`openxirang.github.io`](https://openxirang.github.io) |
+| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | OS/RTOS/GUI matrices · 5-ISA Spike/QEMU 10.2.1 difftest & coherent SMP · `soc_flagship` · `ShouMu` 16-backend SDK · `107/107` L4 formal & `102` v3 proofs · AI black-box E2E |
 
 ### Quick Start
 
