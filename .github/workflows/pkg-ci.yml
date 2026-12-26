@@ -305,6 +305,11 @@ jobs:
           d = yaml.safe_load(open('$GITHUB_WORKSPACE/ip.yaml')) or {}
           print('asic=' + ('yes' if d.get('asic') else 'no'))" >> "$GITHUB_OUTPUT"
           fi
+          if [ -n "$(find "$GITHUB_WORKSPACE" -path "$GITHUB_WORKSPACE/.git" -prune -o -path '*/third_party' -prune -o -path '*/build' -prune -o -path '*/target' -prune -o -name '*.sby' -print -quit)" ]; then
+            echo "has_sby=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sby=no" >> "$GITHUB_OUTPUT"
+          fi
 
       # 黑盒那一路要的两样：iverilog 跑上游自己的测试台，pyslang 把展开之后的
       # 端口表拿回来核对声明。装不上 pyslang 只会少一道核对，不会假装核对过了
@@ -523,6 +528,166 @@ jobs:
           else
             python3 -m xirang.cli test "$N" -o /tmp/mx --point Default
           fi
+
+      - name: 取缓存的 oss-cad-suite
+        if: steps.how.outputs.has_sby == 'yes'
+        uses: actions/cache@v6
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-2026-12-15
+
+      - name: 装 oss-cad-suite
+        if: steps.how.outputs.has_sby == 'yes'
+        run: |
+          if [ ! -x /opt/oss-cad-suite/bin/sby ]; then
+            curl -fsSL -o /tmp/oss-cad-suite.tgz               "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-15/oss-cad-suite-linux-x64-20261215.tgz"
+            sudo mkdir -p /opt
+            sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+            sudo chmod -R a+rX /opt/oss-cad-suite
+            rm -f /tmp/oss-cad-suite.tgz
+          fi
+
+      - name: 形式化无界证明门禁
+        if: steps.how.outputs.has_sby == 'yes'
+        run: |
+          set -euo pipefail
+          export PATH="/opt/oss-cad-suite/bin:$HOME/bsc-install/bin:$PATH"
+          python3 - <<'PYFORMAL'
+          import os, pathlib, re, shutil, subprocess, sys, tempfile
+
+          ws_root = pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          tmp_ws = pathlib.Path(os.environ.get("PKG_CI_WS", "/tmp/ws"))
+          tmp_out = pathlib.Path(os.environ.get("PKG_CI_OUT", "/tmp/out"))
+          tmp_gen = pathlib.Path(os.environ.get("PKG_CI_GEN", "/tmp/gen"))
+
+          env = dict(os.environ)
+          env.pop("GHCRTS", None)
+          bsc_bin = shutil.which("bsc", path=env["PATH"])
+          lib_v = pathlib.Path(bsc_bin).resolve().parent.parent / "lib/Verilog" if bsc_bin else None
+
+          sbys = sorted(
+              s for s in ws_root.rglob("*.sby")
+              if not any(part in (".git", "third_party", "build", "target") for part in s.parts)
+          )
+          assert sbys, "has_sby=yes but no .sby found"
+
+          def add_obs_ports(vpath: pathlib.Path, outpath: pathlib.Path) -> None:
+              t = vpath.read_text(encoding="utf-8")
+              t, n1 = re.subn(r"\bRDY_deq\s*\);", "RDY_deq, obs_acc, obs_cnt);", t, count=1)
+              assert n1 == 1, f"port header not matched in {vpath}"
+              t, n2 = re.subn(
+                  r"input\s+EN_deq;",
+                  "input EN_deq;\n  output [131:0] obs_acc;\n  output [7:0] obs_cnt;",
+                  t,
+                  count=1,
+              )
+              assert n2 == 1, f"EN_deq decl not matched in {vpath}"
+              t = t.replace("endmodule", "  assign obs_acc = m_acc;\n  assign obs_cnt = m_cnt;\nendmodule", 1)
+              outpath.write_text(t, encoding="utf-8", newline="\n")
+
+          def build_bpath(fdir: pathlib.Path) -> str:
+              parts = []
+              if tmp_out.is_dir():
+                  parts.append(str(tmp_out))
+              if tmp_gen.is_dir():
+                  if (tmp_gen / "hwsrc").is_dir():
+                      parts.append(str(tmp_gen / "hwsrc"))
+                  for sub in sorted(tmp_gen.glob("*/hwsrc")):
+                      parts.append(str(sub))
+              parts.append(str(fdir))
+              if tmp_ws.is_dir():
+                  for d in sorted(tmp_ws.glob("*/hwsrc")):
+                      parts.append(str(d))
+              parts.append("+")
+              return ":".join(dict.fromkeys(parts))
+
+          for sby_path in sbys:
+              rel = sby_path.relative_to(ws_root)
+              sby_txt = sby_path.read_text(encoding="utf-8")
+              if not re.search(r"^\s*mode\s+prove\b", sby_txt, re.M):
+                  raise SystemExit(f"FAIL: {rel} must use unbounded 'mode prove'")
+              files_sec = sby_txt.split("[files]", 1)[1].strip().splitlines() if "[files]" in sby_txt else []
+              req_files = [ln.strip() for ln in files_sec if ln.strip() and not ln.strip().startswith("#")]
+              fdir = sby_path.parent
+              all_present = all((fdir / rf).is_file() for rf in req_files)
+
+              if all_present:
+                  wd = pathlib.Path(tempfile.mkdtemp(prefix="pkg_sby_wd_"))
+                  try:
+                      r = subprocess.run(["sby", "-d", str(wd), "-f", sby_path.name], cwd=fdir, env=env, capture_output=True, text=True, timeout=240)
+                  finally:
+                      shutil.rmtree(wd, ignore_errors=True)
+                  if r.returncode != 0 or "DONE (PASS" not in r.stdout:
+                      print((r.stdout + r.stderr)[-1400:], file=sys.stderr)
+                      raise SystemExit(f"FAIL: {rel} (rc={r.returncode})")
+                  print(f"[PKG-FORMAL] PASS {rel}", flush=True)
+                  continue
+
+              with tempfile.TemporaryDirectory(prefix="pkg_sby_work_") as td:
+                  work = pathlib.Path(td)
+                  for item in fdir.iterdir():
+                      if item.is_file() and item.suffix in (".sby", ".sv", ".v", ".bsv", ".bs"):
+                          shutil.copy2(item, work / item.name)
+                  bsvs = sorted(fdir.glob("*.bsv"))
+                  bpath = build_bpath(fdir)
+
+                  obs_mods = re.findall(r"(mk\w+)\.v\.obs\.v", sby_txt)
+                  for top in dict.fromkeys(obs_mods):
+                      target_bsv = next((b for b in bsvs if f"module {top}" in b.read_text(errors="ignore")), bsvs[0])
+                      br = subprocess.run(
+                          ["bsc", "+RTS", "-K512m", "-RTS", "-u", "-verilog", "-bdir", str(work), "-vdir", str(work),
+                           "-info-dir", str(work), "-p", bpath, "-g", top, str(target_bsv)],
+                          cwd=fdir, env=env, capture_output=True, text=True, timeout=180,
+                      )
+                      if br.returncode != 0 or not (work / f"{top}.v").is_file():
+                          print((br.stdout + br.stderr)[-1200:], file=sys.stderr)
+                          raise SystemExit(f"FAIL: bsc obs codegen {rel} ({top})")
+                      add_obs_ports(work / f"{top}.v", work / f"{top}.v.obs.v")
+
+                  v_mods = re.findall(r"(build/)?(mk\w+)\.v(?!\.obs\.v)", sby_txt)
+                  for prefix, top in dict.fromkeys(v_mods):
+                      out_dir = (work / "build") if prefix else work
+                      out_dir.mkdir(parents=True, exist_ok=True)
+                      out_v = out_dir / f"{top}.v"
+                      if out_v.is_file():
+                          continue
+                      target_bsv = next((b for b in bsvs if f"module {top}" in b.read_text(errors="ignore")), bsvs[0])
+                      br = subprocess.run(
+                          ["bsc", "+RTS", "-K512m", "-RTS", "-u", "-verilog", "-bdir", str(out_dir), "-vdir", str(out_dir),
+                           "-info-dir", str(out_dir), "-p", bpath, "-g", top, str(target_bsv)],
+                          cwd=fdir, env=env, capture_output=True, text=True, timeout=180,
+                      )
+                      if br.returncode != 0 or not out_v.is_file():
+                          print((br.stdout + br.stderr)[-1200:], file=sys.stderr)
+                          raise SystemExit(f"FAIL: bsc codegen {rel} ({top})")
+
+                  if lib_v and lib_v.is_dir():
+                      v_dir = (work / "build") if (work / "build").is_dir() else work
+                      all_v = "\n".join(p.read_text(errors="ignore") for p in v_dir.glob("*.v"))
+                      cur_sby = (work / sby_path.name).read_text(encoding="utf-8")
+                      extra_r, extra_f = [], []
+                      for prim in ("SizedFIFO.v", "FIFO2.v", "FIFO1.v", "FIFOL1.v", "Counter.v", "RegFile.v", "RegFileLoad.v", "BRAM1.v", "BRAM2.v"):
+                          mod = prim[:-2]
+                          if (re.search(rf"\b{mod}\b", all_v) or prim in cur_sby) and (lib_v / prim).is_file():
+                              if not (v_dir / prim).is_file():
+                                  shutil.copy2(lib_v / prim, v_dir / prim)
+                              if prim not in cur_sby:
+                                  pf = f"build/{prim}" if v_dir.name == "build" else prim
+                                  extra_r.append(f"read -formal {prim}")
+                                  extra_f.append(pf)
+                      if extra_r:
+                          cur_sby = cur_sby.replace("[script]\n", "[script]\n" + "\n".join(extra_r) + "\n", 1)
+                          cur_sby = cur_sby.replace("[files]\n", "[files]\n" + "\n".join(extra_f) + "\n", 1)
+                          (work / sby_path.name).write_text(cur_sby, encoding="utf-8", newline="\n")
+
+                  r = subprocess.run(["sby", "-f", sby_path.name], cwd=work, env=env, capture_output=True, text=True, timeout=240)
+                  if r.returncode != 0 or "DONE (PASS" not in r.stdout:
+                      print((r.stdout + r.stderr)[-1400:], file=sys.stderr)
+                      raise SystemExit(f"FAIL: {rel} (rc={r.returncode})")
+                  print(f"[PKG-FORMAL] PASS {rel}", flush=True)
+
+          print(f"PKG_CI_FORMAL_ALL_PASS ({len(sbys)}/{len(sbys)})", flush=True)
+          PYFORMAL
 
       # 整片测试的 results.xml 与各段的日志留下来：归档流片材料时取的就是流水线上的这一份
       - name: 留下测试结果
