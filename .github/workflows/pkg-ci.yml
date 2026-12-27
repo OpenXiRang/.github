@@ -431,10 +431,11 @@ jobs:
             library)
               # 库包不生成东西，也不进地址图。先类型检查，再跑 htest/ 里的行为测试：
               # 地址图、写选通合并、总线绑定器都住在库包里，错了影响每一个 IP。
-              for f in "$GITHUB_WORKSPACE"/hwsrc/*.bsv "$GITHUB_WORKSPACE"/hwsrc/*.bs; do
+              P_LIB="/tmp/out:$(ls -d /tmp/ws/*/hwsrc /tmp/ws/*/hwsrc/*/ 2>/dev/null | sed 's:/$::' | tr '\n' ':')+"
+              for f in "$GITHUB_WORKSPACE"/hwsrc/*.bsv "$GITHUB_WORKSPACE"/hwsrc/*.bs "$GITHUB_WORKSPACE"/hwsrc/*/*.bsv "$GITHUB_WORKSPACE"/hwsrc/*/*.bs; do
                 [ -e "$f" ] || continue
                 bsc +RTS -K512m -RTS -u -bdir /tmp/b -info-dir /tmp/b \
-                    -p "/tmp/out:$(ls -d /tmp/ws/*/hwsrc 2>/dev/null | tr '\n' ':')+" "$f"
+                    -p "$P_LIB" "$f"
               done
               cd /tmp/ws && python3 -m xirang.cli test "$N" -o /tmp/lib
               echo "库包检查完毕"
@@ -447,7 +448,7 @@ jobs:
               python3 -m xirang.cli wrap "$N" -o /tmp/out
               TOP=$(ls /tmp/out/*Wrap.bsv) ;;
             workspace)
-              P="/tmp/out:$(ls -d /tmp/ws/*/hwsrc 2>/dev/null | tr '\n' ':')+"
+              P="/tmp/out:$(ls -d /tmp/ws/*/hwsrc /tmp/ws/*/hwsrc/*/ 2>/dev/null | sed 's:/$::' | tr '\n' ':')+"
               for pkg in ${{ steps.how.outputs.pkgs }}; do
                 pkg_dir="/tmp/ws/$pkg"
                 [ -d "$pkg_dir" ] || continue
@@ -455,7 +456,7 @@ jobs:
                   python3 -m xirang.cli gen "$pkg" -o "/tmp/gen/$pkg"
                   cp /tmp/gen/"$pkg"/hwsrc/*.bsv /tmp/out/ 2>/dev/null || true
                 fi
-                for f in "$pkg_dir"/hwsrc/*.bsv "$pkg_dir"/hwsrc/*.bs; do
+                for f in "$pkg_dir"/hwsrc/*.bsv "$pkg_dir"/hwsrc/*.bs "$pkg_dir"/hwsrc/*/*.bsv "$pkg_dir"/hwsrc/*/*.bs; do
                   [ -e "$f" ] || continue
                   bsc +RTS -K512m -RTS -u -bdir /tmp/b -info-dir /tmp/b -p "$P" "$f"
                 done
@@ -478,7 +479,7 @@ jobs:
               fi ;;
           esac
           echo "TOP=$TOP" >> "$GITHUB_ENV"
-          P="/tmp/out:$(ls -d /tmp/ws/*/hwsrc 2>/dev/null | tr '\n' ':')+"
+          P="/tmp/out:$(ls -d /tmp/ws/*/hwsrc /tmp/ws/*/hwsrc/*/ 2>/dev/null | sed 's:/$::' | tr '\n' ':')+"
           echo "BSVPATH=$P" >> "$GITHUB_ENV"
           # -u 只收一个源文件，依赖靠它自己顺着 import 找
           bsc +RTS -K512m -RTS -u -bdir /tmp/b -info-dir /tmp/b -p "$P" "$TOP"
@@ -599,6 +600,9 @@ jobs:
               if tmp_ws.is_dir():
                   for d in sorted(tmp_ws.glob("*/hwsrc")):
                       parts.append(str(d))
+                      for sd in sorted(d.iterdir()):
+                          if sd.is_dir():
+                              parts.append(str(sd))
               parts.append("+")
               return ":".join(dict.fromkeys(parts))
 
