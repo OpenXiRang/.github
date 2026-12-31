@@ -198,7 +198,7 @@ jobs:
           python3 -m pip install --quiet pyyaml
           git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
             https://github.com/OpenXiRang/xirang /tmp/xirang
-          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=/tmp/xirang/src" >> "$GITHUB_ENV"
 
       - name: 额外的 Python 包
         if: inputs.pip != ''
@@ -268,7 +268,7 @@ jobs:
             echo "asic=no" >> "$GITHUB_OUTPUT"
             python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import os, pathlib
-          from xirang_core.manifest import Pkg
+          from xirang.core.manifest import Pkg
           ws = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
           manifests = []
           if (ws / "packages").is_dir():
@@ -291,7 +291,7 @@ jobs:
             echo "ws_mode=no" >> "$GITHUB_OUTPUT"
             D=$(python3 -c "
           import pathlib
-          from xirang_core.manifest import Pkg
+          from xirang.core.manifest import Pkg
           p = Pkg(pathlib.Path('$GITHUB_WORKSPACE'))
           print(' '.join(sorted({v['driver'] for v in p.targets().values()})))")
             echo "drivers=$D" >> "$GITHUB_OUTPUT"
@@ -398,7 +398,7 @@ jobs:
           N="$(basename "$GITHUB_REPOSITORY")"
           S=$(python3 -c "
           import pathlib
-          from xirang_core.manifest import Pkg
+          from xirang.core.manifest import Pkg
           print(Pkg(pathlib.Path('$GITHUB_WORKSPACE')).foreign_emit().get('setup') or '')")
           if [ -n "$S" ]; then python3 -m xirang.cli run "$N" "$S"; else echo "清单没写 setup"; fi
 
@@ -781,8 +781,8 @@ jobs:
           fi
           python3 - <<'PYEOF'
           import pathlib, re
-          from xirang_back import ecc
-          from xirang_ws import find
+          from xirang.back import ecc
+          from xirang.ws import find
           ws = find.roots(["/tmp/ws"])
           idx = find.index(ws)
           out = pathlib.Path("/tmp/vlint")

@@ -87,8 +87,8 @@ jobs:
             done ) &
           timeout -k 60 320m python3 - <<'EOF' 2>&1 | tee /tmp/resume.log
           import json, os, pathlib, subprocess, sys, tomllib
-          sys.path[:0] = [str(p) for p in pathlib.Path("/tmp/xirang/packages").glob("*/src")]
-          from xirang_back import asic as back
+          sys.path.insert(0, "/tmp/xirang/src")
+          from xirang.back import asic as back
 
           out = pathlib.Path("/tmp/asic")
           env = dict(os.environ)
