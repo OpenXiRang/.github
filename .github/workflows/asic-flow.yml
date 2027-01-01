@@ -130,7 +130,7 @@ jobs:
           python3 -m pip install --quiet pyyaml pyslang
           git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
             https://github.com/OpenXiRang/xirang /tmp/xirang
-          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=/tmp/xirang/src" >> "$GITHUB_ENV"
           echo "$HOME/bsc-install/bin" >> "$GITHUB_PATH"
 
       - name: 额外的 Python 包

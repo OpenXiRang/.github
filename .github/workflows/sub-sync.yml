@@ -43,7 +43,7 @@ jobs:
               for j in (d.get('jobs') or {}).values():
                   if isinstance(j, dict) and 'with' in j:
                       w.update(j['with'] or {})
-          for k in ('apt', 'pip', 'bender', 'verilator', 'nested-subs'):
+          for k in ('apt', 'pip', 'sv2v', 'bender', 'verilator', 'nested-subs'):
               v = str(w.get(k, '') or '').strip().replace('\n', ' ')
               print(f"{k.replace('-', '_')}={v}")
           PY
@@ -91,6 +91,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq iverilog ${{ steps.meta.outputs.apt }}
           python3 -m pip install --quiet pyyaml pyslang ${{ steps.meta.outputs.pip }}
+          SV2V="${{ steps.meta.outputs.sv2v }}"
+          if [ -n "$SV2V" ]; then
+            curl -fsSL -o /tmp/sv2v.zip "https://github.com/zachjs/sv2v/releases/download/$SV2V/sv2v-Linux.zip"
+            unzip -q -o /tmp/sv2v.zip -d "$HOME/sv2v"
+            echo "$HOME/sv2v/sv2v-Linux" >> "$GITHUB_PATH"
+          fi
           BENDER="${{ steps.meta.outputs.bender }}"
           if [ -n "$BENDER" ]; then
             curl -fsSL -o /tmp/bender.txz               "https://github.com/pulp-platform/bender/releases/download/$BENDER/bender-x86_64-unknown-linux-gnu.tar.xz"
@@ -99,7 +105,7 @@ jobs:
             echo "$HOME/bender" >> "$GITHUB_PATH"
           fi
           git clone --depth 1 --branch ${{ inputs.xirang-ref }}             "https://github.com/${{ github.repository_owner }}/xirang" /tmp/xirang
-          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=/tmp/xirang/src" >> "$GITHUB_ENV"
 
       - name: verilator cache
         if: steps.bump.outputs.changed == 'yes' && steps.meta.outputs.verilator != ''

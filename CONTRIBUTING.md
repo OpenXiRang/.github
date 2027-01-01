@@ -5,7 +5,7 @@ OpenXiRang is a polyglot open hardware ecosystem supporting Bluespec (BSV/BH), S
 ## Setting up
 
     git clone --recurse-submodules https://github.com/OpenXiRang/xirang
-    cd xirang && uv sync --all-packages && uv run ran --help
+    cd xirang && uv sync && uv run ran --help
 
 You also need [bsc](https://github.com/B-Lang-org/bsc) on `PATH`. Clone the IP repositories you work on side by side in one directory and run `ran` from there; `ran -p <dir>` adds another place to look for packages.
 

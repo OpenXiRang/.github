@@ -54,7 +54,7 @@ jobs:
           python3 -m pip install --quiet pyyaml
           git clone --depth 1 --branch ${{ inputs.xirang-ref }} \
             https://github.com/OpenXiRang/xirang /tmp/xirang
-          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=/tmp/xirang/src" >> "$GITHUB_ENV"
           echo "XR_SHA=$(git -C /tmp/xirang rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
       - name: 拉依赖

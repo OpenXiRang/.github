@@ -25,7 +25,7 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.xirang-ref || 'main' }}" \
             https://github.com/OpenXiRang/xirang /tmp/xirang
           git clone --depth 1 https://github.com/OpenXiRang/index /tmp/xr_index
-          echo "PYTHONPATH=$(ls -d /tmp/xirang/packages/*/src | tr '\n' ':')" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=/tmp/xirang/src" >> "$GITHUB_ENV"
 
       - name: 按 index 检出全部 v3 包并跑组织 DAG 门禁
         run: |
