@@ -70,7 +70,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            clang lld gcc verilator device-tree-compiler \
+            clang lld gcc g++ make libboost-regex-dev libboost-system-dev verilator device-tree-compiler \
             qemu-user qemu-system-riscv qemu-system-arm qemu-system-mips qemu-system-x86 qemu-system-misc \
             u-boot-qemu opensbi \
             gcc-riscv64-linux-gnu libc6-dev-riscv64-cross gcc-riscv64-unknown-elf \
@@ -78,6 +78,37 @@ jobs:
             gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
             gcc-loongarch64-linux-gnu libc6-dev-loong64-cross \
             gdb-multiarch python3-yaml cpio unzip curl zstd xz-utils
+      - name: Cache BSC 2026.07.1 (multiarch)
+        if: contains(matrix.shard, 'multiarch')
+        id: bsc-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/tools/bsc
+          key: bsc-2026.07.1-${{ runner.os }}
+      - name: Install BSC if not cached (multiarch)
+        if: contains(matrix.shard, 'multiarch') && steps.bsc-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/tools/bsc
+          curl -fsSL -o /tmp/bsc.tar.gz https://github.com/B-Lang-org/bsc/releases/download/2026.07.1/bsc-2026.07.1-ubuntu-26.04.tar.gz
+          tar -xzf /tmp/bsc.tar.gz -C ~/tools/bsc --strip-components=1
+      - name: Cache Spike simulator (multiarch)
+        if: contains(matrix.shard, 'multiarch')
+        id: spike-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/tools/spike
+          key: spike-v1-${{ runner.os }}
+      - name: Build Spike if not cached (multiarch)
+        if: contains(matrix.shard, 'multiarch') && steps.spike-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --recursive https://github.com/riscv-software-src/riscv-isa-sim.git /tmp/spike-src
+          mkdir -p /tmp/spike-src/build && cd /tmp/spike-src/build
+          ../configure --prefix="$HOME/tools/spike"
+          make -j"$(nproc)" && make install
       - name: Mount current core repo under ~/xr/repos for live commit verification
         shell: bash
         run: |
@@ -86,7 +117,10 @@ jobs:
           REPO_NAME="$(basename "$GITHUB_REPOSITORY")"
           ln -sfn "$GITHUB_WORKSPACE" "$HOME/xr/repos/$REPO_NAME"
           if echo "${{ matrix.shard }}" | grep -q "multiarch"; then
-            for r in aacore lacore mpcore xxcore; do
+            if [ ! -e "$HOME/xr/xirang" ]; then
+              git clone --depth=1 "https://github.com/OpenXiRang/xirang.git" "$HOME/xr/xirang"
+            fi
+            for r in aacore lacore mpcore xxcore rvcore xrabi xrmath; do
               if [ ! -e "$HOME/xr/repos/$r" ]; then
                 git clone --depth=1 "https://github.com/OpenXiRang/$r.git" "$HOME/xr/repos/$r"
               fi
@@ -96,6 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="$HOME/tools/spike/bin:$HOME/tools/bsc/bin:$PATH"
           echo "Active profiles: ${{ matrix.shard }}"
           echo "Watchdog: idle=${{ inputs.idle_timeout_sec }}s max_suite=${{ inputs.max_suite_sec }}s job=${{ inputs.timeout_minutes }}m"
           python3 _verify/run_all.py \
