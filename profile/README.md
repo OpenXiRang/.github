@@ -3,13 +3,13 @@
 <h1>OpenXiRang</h1>
 
 <p>
-  <a href="https://pypi.org/project/xirang/"><img alt="xirang" src="https://img.shields.io/badge/xirang-0.6.0-2E3440?style=flat-square"></a>
+  <a href="https://pypi.org/project/xirang/"><img alt="xirang" src="https://img.shields.io/badge/xirang-0.7.4-2E3440?style=flat-square"></a>
   <a href="https://pypi.org/project/shoumu/"><img alt="shoumu" src="https://img.shields.io/badge/shoumu-0.6.0-3B4252?style=flat-square"></a>
-  <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/xrspec-v2.0.0-4C6A92?style=flat-square"></a>
+  <a href="https://github.com/OpenXiRang/xrspec"><img alt="spec" src="https://img.shields.io/badge/xrspec-v2.1.0-4C6A92?style=flat-square"></a>
   <a href="https://openxirang.github.io"><img alt="catalog" src="https://img.shields.io/badge/catalog-openxirang.github.io-5E81AC?style=flat-square"></a>
 </p>
 
-<p><sub>Pick · Wire · Chip — contract-driven open hardware across 11 HDLs &amp; HCLs.</sub></p>
+<p><sub>Pick · Wire · Chip - contract-driven open hardware across 11 HDLs &amp; HCLs.</sub></p>
 
 </div>
 
@@ -21,10 +21,10 @@
 
 | Axis | Scope | Highlights |
 | :--: | :--: | :--: |
-| `Vertical-HW` | `L0a–L6` (57 repos) | `xrabi` (`B1–B11`) · 4 `L2` primitives · 10 `L3` buses/NoC · 12 `L4` domains · 24 cores · `xrsubsys` · `examples` |
+| `Vertical-HW` | `L0a-L6` (57 repos) | `xrabi` (`B1-B11`) · 4 `L2` primitives · 10 `L3` buses/NoC · 12 `L4` domains · 24 cores · `xrsubsys` · `examples` |
 | `X-Target` | 5 providers | `pdkics55` · `pdksky130` · `pdkihp130` (`122/122` OpenSTA + 6-view AMS / 7-view 2.4 GHz SiGe RF + DRC/LVS) · `fpgatarget` (`122` ECP5) · `simbehav` (`138`) |
 | `X-Ops` | 3 repos | [`.github`](https://github.com/OpenXiRang/.github) (14 workflows) · [`index`](https://github.com/OpenXiRang/index) (189 active packages) · [`openxirang.github.io`](https://openxirang.github.io) |
-| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | 5 push-gated CI workflows · 16 RTOS & UP+SMP `seL4` / 4-PD `Microkit` `sDDF` suites · 4-layer `Android 15 AOSP` & `OpenHarmony` · 8-OS/NOS `ecosystem-os-nos` (`Redox`/`9front`/`Haiku`/`illumos`/`BSDRP`/`OPNsense`/`VyOS`) · 4-arch `EDK2 UEFI` + `U-Boot FIT` + `eBPF`/`XDP` · 5-ISA & RTL `AMP`/`SMP`/`NoC`/IP-assembly difftests · `109/109` L4 formal (`100%` unbounded `mode prove`, `0` BMC) & `15/15` 3-PDK PnR receipts · Verilator/`ngspice` AMS & 2.4 GHz SiGe RF E2E |
+| `X-Verify` | [`verify`](https://github.com/OpenXiRang/verify) | 5 push-gated CI workflows · 16 RTOS & UP+SMP `seL4` / 4-PD `Microkit` `sDDF` suites · 4-layer `Android 15 AOSP` & `OpenHarmony` · 8-OS/NOS `ecosystem-os-nos` (`Redox`/`9front`/`Haiku`/`illumos`/`BSDRP`/`OPNsense`/`VyOS`) · 4-arch `EDK2 UEFI` + `U-Boot FIT` + `eBPF`/`XDP` · 5-ISA & RTL `AMP`/`SMP`/`NoC`/IP-assembly difftests · zero-shadow `AssemblyIR x TickIR -> Lean 4` (`OxrLean.BurchDill` unbounded pipeline refinement + `11/11` HDL matrix) · `109/109` L4 formal (`100%` unbounded `mode prove`, `0` BMC) & `15/15` 3-PDK PnR receipts · Verilator/`ngspice` AMS & 2.4 GHz SiGe RF E2E |
 
 ### Quick Start
 
